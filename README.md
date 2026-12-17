@@ -30,3 +30,7 @@ Then open Claude Code in your repo and run `/ai-readiness-audit`. See [INSTALL.m
 ## Want help acting on the results?
 
 Bisong Ventures helps small software teams ship faster with AI without things breaking, and without hiring a full-time CTO. Visit [bisongventures.com](https://bisongventures.com).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
