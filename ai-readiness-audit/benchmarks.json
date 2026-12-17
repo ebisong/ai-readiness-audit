@@ -1,0 +1,35 @@
+{
+  "note": "Public repos measured with this helper version on the commits shown; the well-guarded fixture is a synthetic repository in regression-fixtures/ built to follow the method, labelled as such.",
+  "benchmarks": [
+    {
+      "name": "expressjs/express",
+      "label": "public repo",
+      "score": 42,
+      "grade": "D",
+      "enforcement": 50,
+      "helper_version": "4.0.0",
+      "commit": "43fca52d28a4",
+      "commit_date": "2026-11-03"
+    },
+    {
+      "name": "honojs/hono",
+      "label": "public repo",
+      "score": 50,
+      "grade": "D",
+      "enforcement": 50,
+      "helper_version": "4.0.0",
+      "commit": "aa9467bcdbb4",
+      "commit_date": "2026-12-14"
+    },
+    {
+      "name": "Well-guarded fixture",
+      "label": "synthetic fixture, measured",
+      "score": 100,
+      "grade": "A",
+      "enforcement": 100,
+      "helper_version": "4.0.0",
+      "commit": "bcaa243c0b7c",
+      "commit_date": "2026-01-01"
+    }
+  ]
+}

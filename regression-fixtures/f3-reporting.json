@@ -1,0 +1,17 @@
+{
+  "description": "continue-on-error and || true on reporting steps (issues, comments, a shell read) plus one real lint gate allowed to fail. Fix 3 (helper 3.1.0).",
+  "files": {
+    ".github/workflows/ci-report.yml": "on:\n  workflow_run:\n    workflows: [ci]\n    types: [completed]\njobs:\n  report:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Read summary\n        run: |\n          read -r line < summary.txt || true\n          echo \"$line\"\n",
+    ".github/workflows/ci.yml": "on:\n  pull_request:\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test\n",
+    ".github/workflows/doors-issues.yml": "on:\n  schedule:\n    - cron: '0 1 * * *'\njobs:\n  doors:\n    runs-on: ubuntu-latest\n    steps:\n      - name: File door issues\n        continue-on-error: true\n        run: gh issue create --title doors --body x\n      - name: Update door issues\n        continue-on-error: true\n        run: gh issue comment 1 --body y\n",
+    ".github/workflows/mutation-pr.yml": "on:\n  pull_request:\njobs:\n  mutation:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Mutation result comment\n        continue-on-error: true\n        run: |\n          # The result goes in the comment, not the job's status\n          gh pr comment 1 --body-file mutation.txt\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Lint\n        continue-on-error: true\n        run: npm run lint\n",
+    "package.json": "{\"name\":\"f3\",\"scripts\":{\"test\":\"vitest run\",\"lint\":\"eslint .\"}}\n",
+    "src/a.ts": "export const a = 1\n"
+  },
+  "history": [
+    {
+      "message": "feat: init"
+    }
+  ],
+  "name": "f3-reporting"
+}

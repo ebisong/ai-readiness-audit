@@ -1,0 +1,18 @@
+{
+  "description": "A custom ESLint ports plugin run by npm run lint in the PR lint job, plus an architecture script that runs only on a schedule and files issues. Fix 1 (helper 3.1.0).",
+  "files": {
+    ".github/workflows/ci.yml": "name: ci\non:\n  pull_request:\n  push:\n    branches: [main]\njobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - name: Lint\n        run: npm run lint\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test\n",
+    ".github/workflows/test-map.yml": "name: test-map\non:\n  schedule:\n    - cron: '0 3,9,15 * * *'\njobs:\n  hubs:\n    runs-on: ubuntu-latest\n    steps:\n      - run: node tools/arch.mjs hubs --issues\n",
+    ".husky/pre-commit": "npm run lint\n",
+    "package.json": "{\"name\":\"f1\",\"scripts\":{\"lint\":\"eslint . && node tools/eslint-ports.mjs\",\"test\":\"vitest run\",\"arch\":\"node tools/arch.mjs hubs --issues\"}}\n",
+    "src/a.ts": "export const a = 1\n",
+    "tools/arch.mjs": "console.log(\"hub counts\")\n",
+    "tools/eslint-ports.mjs": "// Custom ESLint plugin: only adapters may touch processes or the network.\nconst rules = {\n  outside: { create(context) { return { CallExpression(n) { context.report({ node: n, message: \"ports/outside: process spawn outside adapters\" }); } }; } },\n  network: { create(context) { return { CallExpression(n) { context.report({ node: n, message: \"ports/network: network access outside adapters\" }); } }; } },\n};\nexport default rules;\n"
+  },
+  "history": [
+    {
+      "message": "feat: init (#1)"
+    }
+  ],
+  "name": "f1-custom-arch"
+}

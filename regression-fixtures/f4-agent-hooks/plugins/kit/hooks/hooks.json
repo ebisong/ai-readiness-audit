@@ -1,1 +1,0 @@
-{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "node tools/gate.mjs"}]}], "PreToolUse": [{"matcher": "Edit", "hooks": [{"type": "command", "command": "node tools/guard.mjs"}]}]}}

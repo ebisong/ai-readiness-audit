@@ -1,0 +1,17 @@
+{
+  "description": "Code hygiene guards: knip in the PR CI gate and a pre-push hook, an ESLint complexity rule set to error, a max-depth rule set only to warn (does not count) and a jscpd step allowed to fail (listed, not counted). New in helper 4.0.0.",
+  "files": {
+    ".github/workflows/ci.yml": "name: ci\non:\n  pull_request:\n  push:\n    branches: [main]\njobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - name: Lint\n        run: npm run lint\n      - name: Unused code and dependencies\n        run: npm run knip\n      - name: Duplication report\n        run: npx jscpd src || true\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test\n",
+    ".husky/pre-push": "npx knip\n",
+    "eslint.config.mjs": "export default [\n  {\n    rules: {\n      complexity: [\"error\", 12],\n      \"max-depth\": [\"warn\", 3],\n    },\n  },\n];\n",
+    "knip.json": "{\n  \"entry\": [\"src/index.ts\"],\n  \"project\": [\"src/**/*.ts\"]\n}\n",
+    "package.json": "{\n  \"name\": \"f5\",\n  \"scripts\": {\n    \"lint\": \"eslint .\",\n    \"knip\": \"knip\",\n    \"test\": \"vitest run\"\n  },\n  \"devDependencies\": {\n    \"eslint\": \"^9.0.0\",\n    \"knip\": \"^5.0.0\",\n    \"jscpd\": \"^4.0.0\"\n  }\n}\n",
+    "src/index.ts": "export const main = () => 1;\n"
+  },
+  "history": [
+    {
+      "message": "feat: init (#1)"
+    }
+  ],
+  "name": "f5-hygiene"
+}

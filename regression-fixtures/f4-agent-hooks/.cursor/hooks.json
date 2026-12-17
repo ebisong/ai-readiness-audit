@@ -1,1 +1,0 @@
-{"version":1,"hooks":{"afterFileEdit":[{"command":"./scripts/fmt.sh"}]}}

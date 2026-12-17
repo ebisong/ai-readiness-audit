@@ -1,0 +1,84 @@
+{
+  "description": "A synthetic, well-guarded TypeScript repository that follows the method end to end. Its measured score is the 'well-guarded fixture' benchmark in the report's comparison strip.",
+  "files": {
+    ".claude/agents/builder.md": "---\nname: builder\ndescription: Implement one step with narrow dependencies supplied explicitly.\n---\nYou are the builder. Implement one step with narrow dependencies supplied explicitly. Run npm run check before you report.\n",
+    ".claude/agents/planner.md": "---\nname: planner\ndescription: Split each request into small steps, each with the test that proves it.\n---\nYou are the planner. Split each request into small steps, each with the test that proves it. Run npm run check before you report.\n",
+    ".claude/agents/reviewer.md": "---\nname: reviewer\ndescription: Review the diff for boundary violations and missing tests.\n---\nYou are the reviewer. Review the diff for boundary violations and missing tests. Run npm run check before you report.\n",
+    ".claude/settings.json": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"npm run check >&2 || exit 2\"\n          }\n        ]\n      }\n    ]\n  }\n}\n",
+    ".dependency-cruiser.cjs": "module.exports = {\n  forbidden: [\n    { name: \"core-not-to-adapters\", severity: \"error\", from: { path: \"^src/core\" }, to: { path: \"^src/adapters\" } },\n    { name: \"no-circular\", severity: \"error\", from: {}, to: { circular: true } },\n  ],\n};\n",
+    ".devcontainer/devcontainer.json": "{ \"image\": \"mcr.microsoft.com/devcontainers/typescript-node:20\", \"postCreateCommand\": \"npm ci\" }\n",
+    ".env.example": "DATABASE_URL=postgres://localhost/orders\n",
+    ".github/pull_request_template.md": "## What changed\n\n## How it was verified\n",
+    ".github/workflows/ci.yml": "name: ci\non:\n  pull_request:\n  push:\n    branches: [main]\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with: { node-version-file: .nvmrc }\n      - run: npm ci\n      - name: Lint\n        run: npm run lint\n      - name: Types\n        run: npm run typecheck\n      - name: Tests\n        run: npm test\n      - name: Boundary check\n        run: npm run arch\n      - name: Unused code and dependencies\n        run: npm run knip\n      - name: Duplication\n        run: npm run dup\n",
+    ".husky/pre-commit": "npm run check\n",
+    ".jscpd.json": "{ \"threshold\": 2 }\n",
+    ".nvmrc": "20\n",
+    ".prettierrc": "{}\n",
+    "AGENTS.md": "# Agent instructions\n\n## Commands\nRun these and make them pass before you finish:\n- `npm run lint`\n- `npm run typecheck`\n- `npm test`\n- `npm run arch`\n- `npm run knip`\n\n## Boundaries\n- Never import src/adapters from src/core. Use the ports in src/core/ports.ts.\n- Do not edit generated files or the lockfile by hand.\n- Must not add dependencies without a reason in the pull request.\n",
+    "CLAUDE.md": "# Agent instructions\n\n## Commands\nRun these and make them pass before you finish:\n- `npm run lint`\n- `npm run typecheck`\n- `npm test`\n- `npm run arch`\n- `npm run knip`\n\n## Boundaries\n- Never import src/adapters from src/core. Use the ports in src/core/ports.ts.\n- Do not edit generated files or the lockfile by hand.\n- Must not add dependencies without a reason in the pull request.\n",
+    "CONTRIBUTING.md": "# Contributing\n\nRun make check before opening a pull request.\n",
+    "Makefile": "setup:\n\tnpm ci\ndev:\n\tnpm run dev\ncheck:\n\tnpm run check\ntest:\n\tnpm test\n",
+    "README.md": "# Orders service (synthetic fixture)\n\nA small TypeScript service used as a well-guarded reference repository for the audit's regression tests.\n\n## Setup\n\n1. Use the devcontainer, or Node 20 (see .nvmrc).\n2. Copy .env.example to .env.\n3. Run make setup.\n\n## Run\n\n    make dev\n\n## Checks\n\n    npm run check\n\nThis runs lint, type checks, tests, the boundary check (dependency-cruiser), knip and jscpd.\n\n## Layout\n\n- src/core: business rules. Owns its ports.\n- src/adapters: database and HTTP adapters that implement the ports.\n- test: unit tests, contract tests and planted boundary violations.\n\n## Decisions\n\nSee docs/adr.\n\n## Contributing\n\nSee CONTRIBUTING.md.\n\n",
+    "docs/adr/0001-module-boundaries.md": "# ADR 0001: Module boundaries\n\nStatus: accepted.\n\n## Context\nAgents and engineers both change this service. Without written boundaries, core logic starts calling the database directly.\n\n## Decision\n- Core logic depends only on consumer-owned ports defined in src/core/ports.ts.\n- Adapters implement the ports and are supplied by dependency injection at startup. No global lookups.\n- Permitted dependency direction: core -> ports; adapters -> ports. Never core -> adapters.\n- Ports expose only the capabilities a consumer needs (read-only where possible).\n- Migration: existing code may stay temporarily; migrated modules cannot regress; exceptions need a written reason.\n\n## Enforcement\ndependency-cruiser (npm run arch) fails the build on a forbidden import. Planted violations in test/fixtures prove it.\n",
+    "eslint.config.mjs": "export default [\n  {\n    rules: {\n      complexity: [\"error\", 10],\n      \"max-lines\": [\"error\", 300],\n    },\n  },\n];\n",
+    "knip.json": "{\n  \"entry\": [\"src/index.ts\"],\n  \"project\": [\"src/**/*.ts\"]\n}\n",
+    "package.json": "{\n  \"name\": \"orders\",\n  \"private\": true,\n  \"scripts\": {\n    \"lint\": \"eslint . --max-warnings 0\",\n    \"format:check\": \"prettier --check .\",\n    \"typecheck\": \"tsc --noEmit\",\n    \"test\": \"vitest run\",\n    \"arch\": \"depcruise src --config .dependency-cruiser.cjs\",\n    \"knip\": \"knip\",\n    \"dup\": \"jscpd src\",\n    \"check\": \"npm run lint && npm run typecheck && npm test && npm run arch && npm run knip && npm run dup\"\n  },\n  \"devDependencies\": {\n    \"dependency-cruiser\": \"^16.0.0\",\n    \"eslint\": \"^9.0.0\",\n    \"jscpd\": \"^4.0.0\",\n    \"knip\": \"^5.0.0\",\n    \"prettier\": \"^3.0.0\",\n    \"typescript\": \"^5.4.0\",\n    \"vitest\": \"^2.0.0\"\n  }\n}\n",
+    "src/adapters/db.ts": "import type { OrderStore } from \"../core/ports\";\n\nexport const makeStore = (): OrderStore => ({ load: async () => [] });\n",
+    "src/core/order.ts": "export type Line = { price: number; qty: number };\n\nexport function totalFor(lines: Line[]): number {\n  return lines.reduce((sum, l) => sum + l.price * l.qty, 0);\n}\n",
+    "src/core/ports.ts": "export interface OrderStore {\n  load(id: string): Promise<{ price: number; qty: number }[]>;\n}\n",
+    "src/index.ts": "export { totalFor } from \"./core/order\";\n",
+    "test/arch-check.test.ts": "import { execFileSync } from \"node:child_process\";\nimport { expect, it } from \"vitest\";\n\nit(\"boundary check fails on the planted violation\", () => {\n  expect(() => execFileSync(\"npx\", [\"depcruise\", \"test/fixtures/arch-violation\", \"--config\", \".dependency-cruiser.cjs\"])).toThrow();\n});\n",
+    "test/contracts/store.contract.test.ts": "import { expect, it } from \"vitest\";\nimport { makeStore } from \"../../src/adapters/db\";\n\nit(\"store returns lines\", async () => {\n  expect(await makeStore().load(\"1\")).toEqual([]);\n});\n",
+    "test/fixtures/arch-violation/src/core/bad.ts": "// planted violation: core imports an adapter\nimport { makeStore } from \"../adapters/db\";\nexport const bad = makeStore;\n",
+    "test/order.test.ts": "import { describe, expect, it } from \"vitest\";\nimport { totalFor } from \"../src/core/order\";\n\ndescribe(\"totalFor\", () => {\n  it(\"case 1\", () => {\n    expect(totalFor([{ price: 1, qty: 2 }])).toBe(2);\n  });\n  it(\"case 2\", () => {\n    expect(totalFor([{ price: 2, qty: 2 }])).toBe(4);\n  });\n  it(\"case 3\", () => {\n    expect(totalFor([{ price: 3, qty: 2 }])).toBe(6);\n  });\n  it(\"case 4\", () => {\n    expect(totalFor([{ price: 4, qty: 2 }])).toBe(8);\n  });\n  it(\"case 5\", () => {\n    expect(totalFor([{ price: 5, qty: 2 }])).toBe(10);\n  });\n  it(\"case 6\", () => {\n    expect(totalFor([{ price: 6, qty: 2 }])).toBe(12);\n  });\n  it(\"case 7\", () => {\n    expect(totalFor([{ price: 7, qty: 2 }])).toBe(14);\n  });\n  it(\"case 8\", () => {\n    expect(totalFor([{ price: 8, qty: 2 }])).toBe(16);\n  });\n});\n",
+    "tsconfig.json": "{\n  \"compilerOptions\": { \"strict\": true, \"noEmit\": true }\n}\n"
+  },
+  "history": [
+    {
+      "message": "feat: scaffold orders service (#1)"
+    },
+    {
+      "files": {
+        "src/core/notes.ts": "// change 0\nexport const version = 0;\n"
+      },
+      "message": "feat(core): add order totals (#2)"
+    },
+    {
+      "files": {
+        "src/core/notes.ts": "// change 1\nexport const version = 1;\n"
+      },
+      "message": "test: cover order totals (#3)"
+    },
+    {
+      "files": {
+        "src/core/notes.ts": "// change 2\nexport const version = 2;\n"
+      },
+      "message": "feat(adapters): add store adapter (#4)"
+    },
+    {
+      "files": {
+        "src/core/notes.ts": "// change 3\nexport const version = 3;\n"
+      },
+      "message": "docs: record boundary ADR (#5)"
+    },
+    {
+      "files": {
+        "src/core/notes.ts": "// change 4\nexport const version = 4;\n"
+      },
+      "message": "ci: add boundary and hygiene checks (#6)"
+    },
+    {
+      "files": {
+        "src/core/notes.ts": "// change 5\nexport const version = 5;\n"
+      },
+      "message": "fix(core): round totals (#7)"
+    },
+    {
+      "files": {
+        "src/core/notes.ts": "// change 6\nexport const version = 6;\n"
+      },
+      "message": "refactor(core): name line type (#8)"
+    }
+  ],
+  "name": "f6-well-guarded"
+}

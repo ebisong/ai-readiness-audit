@@ -1,0 +1,14 @@
+{
+  "description": "Agent hooks in .cursor/hooks.json and a plugin hooks folder. Fix 4 (helper 3.1.0).",
+  "files": {
+    ".cursor/hooks.json": "{\"version\":1,\"hooks\":{\"afterFileEdit\":[{\"command\":\"./scripts/fmt.sh\"}]}}\n",
+    "plugins/kit/hooks/hooks.json": "{\"hooks\": {\"Stop\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"node tools/gate.mjs\"}]}], \"PreToolUse\": [{\"matcher\": \"Edit\", \"hooks\": [{\"type\": \"command\", \"command\": \"node tools/guard.mjs\"}]}]}}\n",
+    "src/a.ts": "export const a = 1\n"
+  },
+  "history": [
+    {
+      "message": "feat: init"
+    }
+  ],
+  "name": "f4-agent-hooks"
+}

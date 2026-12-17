@@ -1,0 +1,78 @@
+{
+  "description": "A committed build folder marked linguist-generated in .gitattributes and a minified file. Commit-size stats must exclude them. Fix 2 (helper 3.1.0).",
+  "files": {
+    ".gitattributes": "plugins/kit/scripts/** linguist-generated=true\n",
+    "src/a.ts": "export function a() {\n  return 5\n}\n",
+    "src/b.ts": "export function b() {\n  return 2\n}\n"
+  },
+  "generate": [
+    {
+      "count": 3000,
+      "line": "var x{i} = {i};",
+      "path": "plugins/kit/scripts/bundle.js"
+    },
+    {
+      "count": 1,
+      "line": "!function(){a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;a=1;}();",
+      "path": "src/vendorish.min.js"
+    }
+  ],
+  "history": [
+    {
+      "message": "feat: init"
+    },
+    {
+      "append": [
+        {
+          "count": 1500,
+          "line": "var y2_{i} = 1;",
+          "path": "plugins/kit/scripts/bundle.js"
+        }
+      ],
+      "files": {
+        "src/a.ts": "export function a() {\n  return 2\n}\n"
+      },
+      "message": "feat: change 2"
+    },
+    {
+      "append": [
+        {
+          "count": 1500,
+          "line": "var y3_{i} = 1;",
+          "path": "plugins/kit/scripts/bundle.js"
+        }
+      ],
+      "files": {
+        "src/a.ts": "export function a() {\n  return 3\n}\n"
+      },
+      "message": "feat: change 3"
+    },
+    {
+      "append": [
+        {
+          "count": 1500,
+          "line": "var y4_{i} = 1;",
+          "path": "plugins/kit/scripts/bundle.js"
+        }
+      ],
+      "files": {
+        "src/a.ts": "export function a() {\n  return 4\n}\n"
+      },
+      "message": "feat: change 4"
+    },
+    {
+      "append": [
+        {
+          "count": 1500,
+          "line": "var y5_{i} = 1;",
+          "path": "plugins/kit/scripts/bundle.js"
+        }
+      ],
+      "files": {
+        "src/a.ts": "export function a() {\n  return 5\n}\n"
+      },
+      "message": "feat: change 5"
+    }
+  ],
+  "name": "f2-generated"
+}
