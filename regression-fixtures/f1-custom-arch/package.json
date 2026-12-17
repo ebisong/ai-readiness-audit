@@ -1,0 +1,1 @@
+{"name":"f1","scripts":{"lint":"eslint . && node tools/eslint-ports.mjs","test":"vitest run","arch":"node tools/arch.mjs hubs --issues"}}
