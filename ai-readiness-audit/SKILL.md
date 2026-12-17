@@ -1,89 +1,86 @@
 ---
 name: ai-readiness-audit
-description: Checks how ready a software team's codebase is for AI coding agents. It measures, with a bundled read-only script, whether deterministic automated checks constrain and verify an agent's work (architecture checks, tests, types, lint, hooks, CI gates), plus agent instructions, ADRs, environment setup and file-size budgets. It writes a plain-English ai-readiness-report.md. Use when someone asks for an AI-readiness audit, an agent-readiness or harness check, or wants to know whether AI coding agents can safely work in a repo.
-license: Free to share and use.
+description: Checks how ready a software team's codebase is for AI coding agents. A bundled read-only script measures and scores whether deterministic automated checks constrain and verify an agent's work (architecture checks, tests, types, lint, code hygiene guards, hooks, CI gates), plus agent instructions, ADRs, environment setup and file-size budgets. It produces a self-contained ai-readiness-report.html with a one-page CEO summary and a fix plan with ready-to-paste fixes, plus ai-readiness-report.md for engineers and agents. Use when someone asks for an AI-readiness audit, an agent-readiness or harness check, or wants to know whether AI coding agents can safely work in a repo.
+license: MIT
 ---
 
 # AI-readiness audit for AI coding agents
 
-**Read-only promise.** This audit only reads files and git history. It never edits, deletes, commits or pushes your code, never installs packages, never runs your application, and never sends anything anywhere. The only file it creates is the report, `ai-readiness-report.md`, in the repository root. Say this to the user before you start.
+**Read-only promise.** This audit only reads files and git history. It never edits, commits or pushes code, never installs packages, never runs the application, and never sends anything anywhere. It writes two files in the repository root, `ai-readiness-report.html` and `ai-readiness-report.md`, plus scratch files in /tmp. Say this to the user before you start: **"Runs entirely on your machine. No code leaves it."**
 
 ## The question this audit answers
 
-How well does this repository constrain and verify an AI coding agent's work with deterministic, automated checks, rather than leaving it to human judgment?
-
-Instructions (CLAUDE.md, AGENTS.md, briefs, rules) guide an agent's decisions, but they do not enforce anything. The audit therefore scores **guidance** and **enforcement** separately, and never counts an instruction file as a check.
+How well does this repository constrain and verify an AI coding agent's work with deterministic, automated checks, rather than leaving it to human judgment? Instructions (CLAUDE.md, AGENTS.md, briefs) guide an agent but enforce nothing, so guidance and enforcement are scored separately and an instruction file never counts as a check.
 
 ## Rules you must follow
 
-1. **The script measures and scores. You interpret.** All measurements and all scores come from `scripts/collect_stats.py`. Do not compute, adjust or override any score, grade or yes/partial/no answer. Copy them from the JSON.
-2. **Do not invent findings.** Every factual claim in the report must come from the script output or from a file you actually opened. Cite the JSON field for each claim, for example `(scores.areas[tests])` or `(method.environment.compose_files)`.
-3. **Say "not measured" instead of guessing.** If the script lists something under `not_measured`, or could not run, write "not measured". Never estimate.
-4. **Stay read-only.** Only run read-only commands (reading files, `git log`, `git ls-files`, `ls`). Do not run installs, builds, formatters with write flags, commits, pushes, or network calls. The script itself never runs project code.
+1. **The scripts measure and score. You explain.** Every score, grade, yes/partial/no answer, top risk and fix comes from `scripts/collect_stats.py`. Never compute, adjust or override them.
+2. **Do not invent findings.** Every claim you write must come from the JSON or from a file you opened. Cite the JSON field, for example `(scores.areas[tests])`.
+3. **Say "not measured" instead of guessing.** If the JSON lists something under `not_measured`, or a value is missing, write "not measured".
+4. **Stay read-only.** Only read files and run read-only git commands. No installs, builds, formatters with write flags, commits, pushes or network calls.
 5. **Secrets:** report file paths and line numbers only. Never open, print or copy a suspected secret value.
-6. **Wording:** write in plain English for a CEO first, then detail for engineers. Avoid labels about the reader's background or familiarity with AI; describe their situation instead.
+6. **Wording:** plain English for a CEO first, then detail for engineers. Gloss any technical term the first time (for example "CI (checks that run on every change)"). Describe the team's situation, never label the reader's background.
 
 ## Steps
 
-### 1. Tell the user the audit is read-only
-Open with one or two sentences: the audit only reads the repository, changes nothing except writing `ai-readiness-report.md`, and sends no data anywhere.
+### 1. Tell the user what will happen
+One or two sentences: read-only, two report files written, nothing leaves the machine.
 
-### 2. Run the helper script
-From the repository root, run:
+**Optional knip run (JavaScript/TypeScript repos only).** If the repo has a `package.json`, ask: "May I run knip, if it is already installed in this repo, to count unused files and dependencies? It installs nothing and uses no network." Only if the user says yes, add `--run-knip` in step 2. Otherwise the report says "not measured" for those counts.
+
+### 2. Measure
+From the repository root:
 
 ```
 python3 "${CLAUDE_SKILL_DIR}/scripts/collect_stats.py" . --out /tmp/ai-readiness-stats.json
 ```
 
 - If `${CLAUDE_SKILL_DIR}` is not available (for example in the Claude app), find `collect_stats.py` inside the skill folder and use that path.
-- If `--out` fails, run it without `--out` and read the JSON from stdout.
-- It needs Python 3.8+ and uses only the standard library. Git is optional: without git, history-based areas are marked not measured.
-- The output is deterministic: the same repository state always gives the same JSON and scores.
+- Python 3.8+, standard library only. Without git, history-based areas are marked not measured.
+- Deterministic: the same repository state gives the same JSON and scores.
 
-**If the script cannot run at all:** continue by inspecting the repository yourself with read-only commands, following the checks in [rubric.md](rubric.md). In that case write **"not scored (helper script unavailable)"** for the overall score, every area score and the headline answers, list what you observed with file paths, and say the script could not run.
+**If the script cannot run at all:** inspect the repository with read-only commands using [rubric.md](rubric.md), write `ai-readiness-report.md` by hand, and write **"not scored (helper script unavailable)"** for every score. Do not produce the HTML report in that case.
 
 ### 3. Read the JSON
-Key sections:
 
 | JSON field | What it holds |
 | --- | --- |
-| `scores.headline_questions` | The three headline questions, each answered yes / partial / no, with evidence |
-| `scores.areas` | 11 areas, each scored 0-3, with `kind` (guidance, enforcement, environment, context, process), checks, evidence and gaps |
-| `scores.overall_score_out_of_100`, `scores.grade` | Overall score and letter grade |
-| `scores.enforcement_score_out_of_100` | Score from deterministic checks only |
-| `scores.gaps_ranked` | Gaps phrased as "the agent can currently break X without anything catching it" |
-| `method.*` | Agent harness and briefs, environment, boundary policy in ADRs, architecture enforcement, proof the guard works, context size |
-| `hotspots.*` | Files that change most, large files, fix-commit activity |
-| `code_health.possible_committed_secrets` | Possible secrets, paths and lines only |
-| `delivery.*` | Commit size, pull-request linkage, commit messages |
-| `method.enforcement.traced_checks` | Architecture/boundary checks found by tracing CI `run:` steps and hooks through package.json scripts, make targets and repo-local files: `in_pr_ci` (counts as a PR gate), `schedule_only` (does not gate PRs), `other_ci_triggers`, `in_git_hooks`, `in_agent_hooks`. Each entry names the CI file, job, step, line and the file that provides the check |
-| `generated_files` | Files excluded as generated or build output, with the reason for each |
-| `delivery.source_only` | Commit-size stats with generated files excluded; `delivery.median_lines_changed_per_commit` is the raw number including generated files |
-| `agent_constraints.ci_gates.allowed_to_fail_gate_steps` | Gate-like steps (test, lint, typecheck, build, arch, check) marked continue-on-error / allow_failure or ending in `\|\| true` |
-| `agent_constraints.ci_gates.allowed_to_fail_informational_steps` | Reporting steps (issues, comments, reports) or non-gate commands allowed to fail; listed as informational and not counted against the score |
-| `evolvability_fitness_functions.agent_hooks` | Agent hooks committed in the repo (`.claude/settings*.json`, `.cursor/hooks.json`, plugin `hooks/` folders), with events. User-level hooks outside the repo cannot be seen |
+| `scores.headline_questions` | Three headline questions, yes / partial / no, with evidence |
+| `scores.areas` | 12 areas, 0-3 each, with `kind`, checks (each with a stable `id`), evidence, gaps and `not_measured` |
+| `scores.overall_score_out_of_100`, `grade`, `enforcement_score_out_of_100` | Overall score, grade, and the score from deterministic checks only |
+| `scores.top_risks` | The three weakest areas in plain words: the risk, what it means for shipping speed and for breakage |
+| `scores.fix_plan` | Every failed check with a ready-to-paste fix (file, snippet) from a fixed library keyed by check id |
+| `scores.gaps_ranked` | Gaps phrased as what the agent can break without anything catching it, enforcement first |
+| `agent_constraints.code_hygiene` | Dead-code, unused-dependency, duplication and complexity tools: configured, in PR CI, in hooks, allowed to fail, and the optional `knip_run` |
+| `method.enforcement.traced_checks` | Architecture checks traced from CI steps and hooks through package scripts, make targets and local files; schedule-only checks are listed separately |
+| `agent_constraints.ci_gates` | CI files, pull-request triggers, gate steps allowed to fail, and informational (reporting) steps |
+| `evolvability_fitness_functions.agent_hooks` | Agent hooks committed in the repo; user-level hooks can't be seen |
+| `generated_files`, `delivery.source_only` | Generated files excluded from size and commit stats, and the source-only commit numbers |
+| `hotspots.*`, `code_health.possible_committed_secrets` | Most-changed and largest files; possible secrets (paths only) |
 
 ### 4. Spot-check, read-only
-Open a few files the JSON points to, to explain findings accurately: the agent instruction files, any ADR, CI workflow files, and the top hotspot files. Also check `method.enforcement.traced_checks`: if an architecture check runs only on a schedule, say it does not block pull requests. When commit sizes or file sizes are discussed, use the source-only numbers and mention the raw numbers if generated files were excluded. If what you see contradicts the JSON, report both and do not change the score. You may note that tests were not run: running them is optional, and only if it is clearly safe, needs no install and is quick. Otherwise write "tests were not run: not measured".
+Open the files the JSON points to: agent instruction files, ADRs, CI workflows, the top hotspots. If an architecture or hygiene check runs only on a schedule or is allowed to fail, say it does not block pull requests. Use source-only commit numbers when generated files were excluded. If what you see contradicts the JSON, write both in a spot-check note and do not change the score. Tests are not run: write "not measured".
 
-### 5. Write the report
-Write `ai-readiness-report.md` in the repository root, following [report-template.md](report-template.md) exactly:
+### 5. Write your explanations
+Write `/tmp/ai-readiness-notes.json`. Every field is optional; the reports are complete without it. Keep each note short, plain, and cite JSON fields. See [report-template.md](report-template.md).
 
-1. **Executive summary (one page, for a CEO).** The three headline questions with their yes/partial/no answers; the overall score, grade and enforcement score; the top 3 risks in business terms (slower shipping, things breaking); the top 3 quick wins.
-2. **Detailed findings for engineers.** Each area with its score, evidence with JSON citations, gaps, and the principle behind it with a short citation from [principles.md](principles.md). Include hotspots, possible secrets (paths only) and a "Not measured" list.
-3. **30-day suggested plan.** Week by week, prioritising deterministic checks before more instructions.
-4. **Closing line**, exactly:
-   > Want a second opinion on these results? Eban Bisong, former VP of Engineering, does fixed-price AI-readiness audits for small software teams: bisongventures.com
+```json
+{
+  "summary": "Two or three plain sentences for a CEO, citing fields.",
+  "areas": {"tests": "What the evidence means for this team (cite scores.areas[tests])."},
+  "spot_checks": [{"area": "gates", "note": "What you saw in a file that the JSON can't show. Score unchanged."}],
+  "next_steps": ["One concrete suggestion that follows from the fix plan."]
+}
+```
 
-An example of a finished report is in [examples/sample-report.md](examples/sample-report.md) (a sample from a public repository).
+### 6. Render both reports
+```
+python3 "${CLAUDE_SKILL_DIR}/scripts/render_report.py" --stats /tmp/ai-readiness-stats.json --explanations /tmp/ai-readiness-notes.json --html ai-readiness-report.html --md ai-readiness-report.md
+```
 
-### 6. Tell the user where the report is
-Finish with the path to `ai-readiness-report.md`, the overall score and grade, and the three headline answers.
+The renderer is deterministic and offline. It builds the one-page CEO summary (score dial, enforcement score, red/amber/green headline answers, top 3 risks and what they mean for shipping speed and breakage), the area table, the fix plan with snippets, the comparison with public repositories, detailed findings, the trust line and the closing offer. Do not edit the generated files by hand.
 
-## Files in this skill
+### 7. Finish
+Open `ai-readiness-report.html` in the browser if you can (`open` on macOS, `xdg-open` on Linux, `start` on Windows); otherwise give its full path. Tell the user the overall score, the enforcement score and the three top risks in one short paragraph, and mention the Print / save as PDF button for sharing.
 
-- `scripts/collect_stats.py`: read-only helper that gathers git and file statistics and computes every score.
-- [rubric.md](rubric.md): the scoring rubric, thresholds and headline rules.
-- [principles.md](principles.md): the engineering principles behind each check, with sources.
-- [report-template.md](report-template.md): the report structure.
-- [examples/sample-report.md](examples/sample-report.md): a sample report from a public repository.
+An example from a public repository is in [examples/sample-report.md](examples/sample-report.md).

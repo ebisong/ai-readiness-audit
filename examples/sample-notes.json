@@ -1,0 +1,17 @@
+{
+  "summary": "Express has a strong safety net for behaviour: 92 test files, lint and tests in CI on every pull request, and small commits (scores.areas[tests], scores.areas[gates], scores.areas[change_review]). What it lacks is anything that tells an AI agent how this codebase works or stops it from tangling modules or leaving clutter behind: there are no agent instructions, no recorded boundary rules, and no architecture or hygiene checks (scores.areas[agent_harness], scores.areas[architecture_enforcement], scores.areas[code_hygiene_guards]).",
+  "areas": {
+    "tests": "The test command runs mocha and CI runs it on pull requests; the test-to-source line ratio is 3.49 (tests.test_to_source_line_ratio). Tests were not run: not measured.",
+    "context_size": "Three product files are over 500 lines, led by lib/response.js at 1,050 lines (method.context_size.largest_product_files). An agent editing responses has to read the whole file.",
+    "code_hygiene_guards": "No dead-code, unused-dependency, duplication or complexity tool was found in CI or hooks (agent_constraints.code_hygiene.tools_configured is empty). The ESLint config has no complexity or max-lines rule set to error."
+  },
+  "spot_checks": [
+    {
+      "area": "gates",
+      "note": "The CI workflow runs lint and tests on pull requests; whether branch protection requires them to pass is a GitHub setting: not measured."
+    }
+  ],
+  "next_steps": [
+    "Start with the boundary check and the hygiene check in the fix plan: both are one config file plus one CI step, and they turn rules reviewers already apply into checks an agent can't skip."
+  ]
+}

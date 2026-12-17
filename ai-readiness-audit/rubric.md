@@ -1,62 +1,61 @@
-# Scoring rubric
+# Rubric (helper 4.0.0)
 
-The script `scripts/collect_stats.py` applies this rubric and writes the result to `scores` in its JSON output. Claude must not recompute or change scores.
+The script `scripts/collect_stats.py` applies this rubric. It is documented here so you can explain scores and fall back to it if the script can't run. Every check has a stable id (in brackets) that keys the fix library.
 
-Core question: **how well does this repository constrain and verify an AI coding agent's work with deterministic, automated checks?**
+## Headline questions (yes / partial / no)
 
-Guidance (instructions, briefs, ADRs, specs) and enforcement (checks that fail a build or block a commit) are scored separately. Instruction files never count as enforcement.
+| # | Question | Yes | Partial |
+| --- | --- | --- | --- |
+| 1 | Agent harness: does each agent know its job and how to check its work? | Instruction files, role briefs or subagents, and instructions that name check commands or say checks must pass | Instruction files or role files, but not both with check commands |
+| 2 | Can the app be started in a known environment? | 3 or 4 of: container setup, Makefile or setup script, `.env.example`, seed data or setup notes or pinned tool versions | 1 or 2 of those |
+| 3 | CI: do checks run on every change? | Never from repo files alone, because merge gating is a hosting setting (not measured) | CI configuration exists |
 
-## Three headline questions
+## Areas (0-3 each; points above 3 are capped)
 
-These open the executive summary. Each is answered **yes**, **partial** or **no** from script evidence.
-
-| # | Question | yes | partial | no |
-| --- | --- | --- | --- | --- |
-| 1 | Do you have an agent system or harness where each agent knows its job and can check its own work? | Agent instruction files (CLAUDE.md, AGENTS.md, rules) exist, **and** role files, briefs or subagent definitions exist (or at least two roles such as spec writer, test planner, planner, builder, reviewer are named), **and** the instructions name check commands or say checks must pass | Some agent instructions, role files or briefs exist, but not all of the above | No agent instruction files, role files or briefs |
-| 2 | Can you spin up the application in an environment? | At least 3 of these 4: container setup (docker-compose, Dockerfile, devcontainer); Makefile, task runner or setup script; `.env.example`; seed data, setup notes in the README, or pinned tool versions | 1 or 2 of the 4 | None |
-| 3 | Do you have CI? | Not given from repository files alone, because merge gating is a hosting setting | CI configuration exists | No CI configuration |
-
-For question 3 the report always states whether CI runs on pull requests, and writes "merge gating: not measured" because branch protection rules are not stored in the repository.
-
-## Eleven areas, 0-3 points each
-
-Each area earns points from fixed checks (listed in `scores.areas[].checks`) and is capped at 3.
-
-| Area | Kind | What earns points |
+| Area | Kind | Checks (points) |
 | --- | --- | --- |
-| Agent harness and worker briefs | guidance | Instruction files exist; role, brief or subagent files exist; at least two roles identified; instructions name check commands. Capped at 2 if instructions name commands that do not exist in the repo. |
-| Boundary policy recorded in ADRs | guidance | ADR files exist; ADRs mention boundaries; ADRs mention ports, adapters, dependency injection, dependency directions, consumer-owned ports or capabilities |
-| Deterministic architecture enforcement | enforcement | Boundary or architecture-check tools (dependency-cruiser, import-linter, ArchUnit, eslint boundaries, madge, deptrac, packwerk and similar) or an architecture-check command/script, including custom checks found by tracing CI and hook commands into package.json scripts and repo-local files (keywords: arch, boundary, ports, layer, import rules, no-restricted-imports, custom eslint rules); that check runs in CI on pull requests (a check that runs only on a schedule does not count); it runs in a local or agent gate; contract test signals |
-| Proof the guard works | enforcement | Tests of the architecture checks themselves; planted-violation fixtures (file-name signals) |
-| Tests an agent can run and must pass | enforcement | Test files exist; a test command or config exists; CI mentions tests; test-to-source line ratio at least 0.5 |
-| Linters, formatters and strict type checks | enforcement | Lint config or script; formatter config or script; CI runs lint; strict typing |
-| Pre-commit hooks and CI gates | enforcement | CI exists; CI runs on pull requests; git hooks or agent hooks exist (including agent hooks in `.claude/settings*.json`, `.cursor/hooks.json` and plugin `hooks/` folders); no gate-like CI step (test, lint, typecheck, build, arch, check) is allowed to fail. Reporting steps (issues, comments, reports) allowed to fail are listed as informational only |
-| Runnable development environment | environment | The four signals in headline question 2 |
-| Context reduction: file-size budgets and folder structure | context | Median product source file at most 150 lines; at most 10% of files over 300 lines; at most 2% over 500 lines; folder depth at most 8 |
-| Specs, docs and ADRs that pin intent | guidance | README of at least 30 lines; ADR or architecture docs; PR or issue templates; docs folder or contributing guide |
-| Small-change and review discipline | process | Median commit at most 100 source lines changed; at most 5% of commits over 500 source lines; at least 50% of commits linked to a pull request; at most 10% vague commit messages. Commit sizes and file-size budgets exclude generated files (see below) |
+| Agent harness and worker briefs | guidance | instruction files (1) [harness.instructions]; role or subagent files (1) [harness.roles]; two or more roles (1) [harness.two_roles]; check commands named (1) [harness.check_commands]. Capped at 2 if instructions name commands that don't exist |
+| Boundary policy recorded in ADRs | guidance | ADRs exist (1) [policy.adrs]; an ADR covers boundaries (1) [policy.boundary_adr]; ports, adapters, injection, direction or capabilities described (1) [policy.boundary_topics] |
+| Deterministic architecture enforcement | enforcement | boundary check exists, found by name or by tracing CI and hooks (1) [arch.check_exists]; runs in pull-request CI (1) [arch.in_ci]; runs in a local or agent gate (1) [arch.in_local_gate]; contract tests (1) [arch.contract_tests]. Schedule-only checks don't count as CI gates |
+| Proof the guard works | enforcement | tests of the checks (2) [proof.tests_of_checks]; planted-violation fixtures (1) [proof.planted_violations] |
+| Tests an agent can run and must pass | enforcement | test files (1) [tests.files]; one test command (1) [tests.command]; CI runs tests, traced through scripts (1) [tests.ci]; test-to-source line ratio at least 0.5 (1) [tests.ratio] |
+| Linters, formatters and strict type checks | enforcement | lint config (1) [static.lint]; formatter (1) [static.format]; CI runs lint (1) [static.lint_in_ci]; strict typing (1) [static.strict_types] |
+| Code hygiene guards (new in 4.0.0) | enforcement | a dead-code, unused-dependency, duplication or complexity tool is configured (1) [hygiene.tool]; one runs in a pull-request CI step that fails the build (1) [hygiene.in_pr_ci]; one runs in a git or agent hook (1) [hygiene.in_local_gate]; at least two of the four categories are gated (1) [hygiene.two_categories] |
+| Pre-commit hooks and CI gates | enforcement | CI config (1) [gates.ci]; CI on pull requests (1) [gates.ci_on_pr]; git or agent hooks (1) [gates.hooks]; no gate step allowed to fail (1) [gates.no_soft_fail] |
+| Runnable development environment | environment | container or devcontainer (1) [env.container]; Makefile, task runner or setup script (1) [env.runner]; `.env.example` (1) [env.example]; seed data, setup notes or pinned versions (1) [env.reproducible] |
+| Context reduction | context | median product file at most 150 lines (1) [context.median]; at most 10% over 300 lines (1) [context.soft_budget]; at most 2% over 500 lines (1) [context.hard_budget]; folder depth at most 8 (1) [context.depth] |
+| Specs, docs and ADRs that pin intent | guidance | README of 30+ lines (1) [specs.readme]; ADR or architecture docs (1) [specs.adr]; PR or issue templates (1) [specs.templates]; docs folder or CONTRIBUTING (1) [specs.docs] |
+| Small-change and review discipline | process | median source commit at most 100 lines (1) [review.median_size]; at most 5% of commits over 500 lines (1) [review.large_commits]; at least half linked to a pull request (1) [review.pr_linked]; at most 10% vague messages (1) [review.messages] |
 
-**File-size budgets:** 300 lines is the soft budget and 500 lines the hard budget. These are defaults chosen for this audit. Size limits are about keeping an agent's context small, not about boundary correctness; boundaries are judged by independent behaviour and limited capabilities.
+All 12 areas weigh the same. Code hygiene guards was added as its own area rather than folded into static checks because it asks a different question (does something stop an agent leaving clutter behind?), and equal weights keep the score easy to explain.
+
+## Code hygiene guards: what counts
+
+- **Tools by command:** knip, ts-prune, ts-unused-exports, unimported, depcheck, deptry, cargo-udeps, cargo-machete, jscpd, vulture, deadcode (Go), staticcheck, radon, xenon, lizard, gocyclo, gocognit.
+- **Linter rules:** ESLint `complexity`, `max-lines`, `max-lines-per-function`, `max-depth`, `max-statements`, sonarjs cognitive complexity and duplication rules, unused-imports; ruff `C90`/`PLR091x`; flake8 `max-complexity`; golangci-lint `unused`, `dupl`, `gocyclo`, `gocognit`, `cyclop`, `funlen`. They count only when set to error, because warnings don't fail the build, and only where the linter actually runs.
+- **Where it runs:** CI run steps and hook files are traced through package scripts, make targets, repo-local scripts and lint-staged, the same way as architecture checks. A step marked continue-on-error or ending in `|| true` is listed but does not count.
+- **Optional knip run:** only with the user's permission, `--run-knip` runs a locally installed knip (`npx --no-install`) and reports counts. It is never scored, so scores stay the same with or without it.
 
 ## Overall score
 
-- Overall = round(100 × points earned ÷ maximum points), excluding any area marked not measured. Maximum is 33 when all 11 areas are measured.
+- Overall = round(100 × points ÷ maximum points), excluding areas marked not measured. Maximum is 36 when all 12 areas are measured.
 - Grade: A 85-100, B 70-84, C 55-69, D 40-54, F below 40.
-- **Enforcement score** = the same calculation over enforcement areas only. It shows how much of an agent's output is checked by machines.
+- **Enforcement score:** the same calculation over enforcement areas only (architecture enforcement, proof, tests, static checks, code hygiene guards, gates).
 
-## Gaps
+## Top risks and fix plan
 
-Each unmet check produces a gap written as what the agent can currently break without anything being caught, for example "The agent can add imports across subsystem boundaries ... and nothing catches it." Gaps are ranked with enforcement gaps first.
+- **Top risks:** the three areas with the lowest score (enforcement first on ties), each with fixed plain-English text about shipping speed and breakage and the first failed check as evidence.
+- **Fix plan:** every failed check, enforcement first, with a ready-to-paste fix from the library in `scripts/aira/fix_library_*.py`, chosen for the repo's main language (JavaScript/TypeScript, Python, Go, or generic). Same failed checks, same plan.
+
+## Generated files
+
+File-size budgets, hotspots and commit-size stats exclude generated files: `.gitattributes` `linguist-generated`, `linguist-vendored` or `-diff`; lockfiles; compiled output in build or vendor folders; minified, bundled or generated file names; generated headers; lines over 1,000 characters. Both raw and source-only numbers are reported. A `scripts/` folder counts as product code when it holds most of the code and there is no `src/`, `lib/` or similar source root.
 
 ## Always "not measured"
 
 - Whether branch protection requires CI to pass before merge.
-- Whether pull requests were actually reviewed and approved.
-- Whether the development environment actually starts.
-- Whether public port types expose only permitted capabilities.
-- Whether check settings are protected from agent edits.
-- Whether planted violations really fail their check (the audit does not run tests).
-
-## Generated files (helper 3.1.0)
-
-File-size budgets, hotspots and commit-size stats exclude generated files. A file is treated as generated when it is marked `linguist-generated`, `linguist-vendored` or `-diff` in `.gitattributes`; is a lockfile; is compiled output in a build or vendor directory (dist, out, .next, coverage, vendor, node_modules; build/ and target/ only for compiled .js/.css/.map files, because some repos keep hand-written build scripts there); has a minified, bundled or generated file name; has a generated or bundle header; or has very long lines (over 1,000 characters). `generated_files` lists what was excluded and why, and both raw and source-only commit-size numbers are reported.
+- Whether pull requests were reviewed and approved.
+- Whether the environment actually starts, and whether tests pass.
+- Whether public port types expose only permitted capabilities, and whether check settings are protected from agent edits.
+- Whether planted violations really fail their check.
+- Dead-code and unused-dependency counts, unless the user allowed the optional knip run.

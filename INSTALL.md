@@ -1,10 +1,10 @@
 # AI-readiness audit: install and run
 
-This free Claude skill checks how ready your codebase is for AI coding agents: whether automated checks constrain and verify an agent's work, and where the agent can currently break things without anything catching it.
+This free Claude Code skill checks how ready your codebase is for AI coding agents: whether automated checks constrain and verify an agent's work, and where an agent can currently break things without anything catching it.
 
-**It is read-only.** It only reads files and git history. It never edits, commits or pushes your code, never installs packages, and never sends data anywhere. The only file it writes is `ai-readiness-report.md` in your repository.
+**Runs entirely on your machine. No code leaves it.** It only reads files and git history. It never edits, commits or pushes your code, never installs packages, and never sends data anywhere. It writes two files in your repository: `ai-readiness-report.html` (open it in a browser) and `ai-readiness-report.md`.
 
-## Option A: Claude Code
+## Option A: Claude Code (recommended)
 
 1. Unzip `ai-readiness-audit.zip`. You get a folder named `ai-readiness-audit` containing `SKILL.md`.
 2. Put that folder in one of these places:
@@ -17,24 +17,21 @@ This free Claude skill checks how ready your codebase is for AI coding agents: w
      mkdir -p .claude/skills && unzip ai-readiness-audit.zip -d .claude/skills
      ```
 3. Open a terminal in the repository you want to audit and start Claude Code (`claude`).
-4. Run `/ai-readiness-audit`, or ask: "Run an AI-readiness audit on this repo."
+4. Run `/ai-readiness-audit`, or ask: "Run an AI-readiness audit on this repo." It takes about 10 minutes.
 
-The helper script needs Python 3.8 or later (standard library only). Git is optional. If the script can't run, the skill still inspects the repository but marks scores as "not scored".
+The scripts need Python 3.8 or later (standard library only). Git is optional; without it, history-based checks are marked "not measured". For JavaScript/TypeScript repos Claude may ask whether to run knip if it is already installed; it installs nothing and you can say no.
 
-## Option B: Claude app (claude.ai, desktop or Cowork)
+## Option B: Claude app (claude.ai, desktop)
 
-1. Make sure **Code execution and file creation** is on (Settings > Capabilities).
-2. Click **Plugins** in the sidebar (or go to claude.ai/plugins), click **Add**, then **Upload plugin**, and upload `ai-readiness-audit.zip`.
-   If you still see **Customize** in your sidebar: Customize > Skills > "+" > "+ Create skill" > "Upload a skill".
-3. The skill appears under Your plugins. Turn it on.
-4. Give Claude the repository, for example upload a zip of the code or connect the repository, and ask: "Run the AI-readiness audit on this repository."
+1. Turn on **Code execution and file creation** (Settings > Capabilities).
+2. Upload `ai-readiness-audit.zip` as a skill (Customize > Skills > Upload a skill, or Plugins > Add > Upload plugin, depending on your version) and turn it on.
+3. Give Claude the repository, for example a zip of the code, and ask: "Run the AI-readiness audit on this repository."
 
-Claude Code gives the most complete result, because it can read the full git history. In the Claude app the repository may arrive without git history; in that case history-based checks are marked "not measured".
+Claude Code gives the most complete result because it can read the full git history. In the Claude app the repository may arrive without history, so those checks are marked "not measured".
 
-## Reading the report
+## Reading the reports
 
-Open `ai-readiness-report.md` in the repository root:
-- The first page is for leadership: three headline checks (agent harness, environment, CI), the score, the top 3 risks and the top 3 quick wins.
-- Below that: detailed findings for engineers and a 30-day plan.
+- **`ai-readiness-report.html`:** the first page is for leadership: score, enforcement score, three headline questions in red, amber or green, the top 3 risks and what each means for shipping speed and breakage. Below it: the area table, the fix plan with ready-to-paste fixes, a comparison with public repositories and the detailed findings. Use **Print / save as PDF** to share it.
+- **`ai-readiness-report.md`:** the same content as Markdown, for engineers and coding agents.
 
-See `examples/sample-report.md` (inside the skill folder) for a sample from a public repository.
+See `examples/sample-report.md` for a sample from a public repository.
