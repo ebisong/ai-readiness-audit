@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, tests and guards
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Install contributor tools
+        run: python -m pip install -r requirements-dev.txt
+      - name: Lint, format, dead code, architecture, size budget, wiring, unit tests and regression fixtures
+        run: scripts/check.sh
+
+  oldest-python:
+    name: Skill runs on Python 3.8 with no installs
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.8"
+      - name: Measure and render this repository
+        run: |
+          python ai-readiness-audit/scripts/collect_stats.py . --out /tmp/stats.json
+          python ai-readiness-audit/scripts/render_report.py --stats /tmp/stats.json --html /tmp/report.html --md /tmp/report.md

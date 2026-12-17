@@ -1,0 +1,6 @@
+# Rendered from real runs by scripts/render_report.py; regenerate, don't hand-edit.
+examples/*.md linguist-generated=true
+examples/*.html linguist-generated=true
+ai-readiness-audit/examples/*.md linguist-generated=true
+# Binary assets
+*.png binary

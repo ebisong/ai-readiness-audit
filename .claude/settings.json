@@ -1,0 +1,7 @@
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "scripts/check.sh >&2 || exit 2" } ] }
+    ]
+  }
+}
