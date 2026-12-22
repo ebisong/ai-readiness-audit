@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-5980e6.svg)](LICENSE) [![Version 4.0.0](https://img.shields.io/badge/version-4.0.0-13243b.svg)](ai-readiness-audit/SKILL.md) [![Self-audit 94/100 A](https://img.shields.io/badge/self--audit-94%2F100%20A-5980e6.svg)](#we-run-it-on-ourselves) [![CI](https://github.com/ebisong/ai-readiness-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/ebisong/ai-readiness-audit/actions/workflows/ci.yml) [![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill-13243b.svg)](https://code.claude.com/docs/en/skills) [![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-13243b.svg)](ai-readiness-audit/scripts/collect_stats.py)
 
-**A free Claude Code skill that checks whether your codebase is set up for AI coding agents to ship fast without things breaking.**
+**Using AI every day, yet shipping hasn't sped up? This free repo check (runs as a Claude Code skill) pinpoints where missing tests, review gates, and CI checks are slowing AI-assisted work down.**
 
 **Runs entirely on your machine. No code leaves it.**
 
@@ -21,7 +21,7 @@
 
 ## Why this exists
 
-Your team uses AI coding agents to write more code, faster. But speed only helps if something catches the mistakes.
+Your team uses AI coding agents to write more code, faster, yet shipping hasn't sped up. Code review and testing turn into the bottleneck. Speed only helps when automatic checks catch mistakes before a human has to.
 
 Instructions such as `CLAUDE.md`, `AGENTS.md` and rules files **guide** an agent. They never **enforce** anything. An agent can read "don't import across module boundaries" and still do it, and nothing stops the change unless a check fails.
 
@@ -175,7 +175,7 @@ Found a wrong score or a check that was missed? Please [open an issue](https://g
 
 Send me your report and I'll do a free 15-minute review. I help small software teams ship faster with AI without things breaking, and without hiring a full-time CTO. I'm a former VP of Engineering; I start with a fixed-price audit, then stay on as a monthly advisor if it helps.
 
-**[bisongventures.com](https://bisongventures.com)** &nbsp;&middot;&nbsp; **[LinkedIn](https://www.linkedin.com/in/ebanbisong/)**
+**[Book a 15-minute foundation call](https://book.bisongventures.com)** &nbsp;&middot;&nbsp; **[bisongventures.com](https://bisongventures.com)** &nbsp;&middot;&nbsp; **[LinkedIn](https://www.linkedin.com/in/ebanbisong/)**
 
 ## License
 
