@@ -7,6 +7,7 @@ import unittest
 
 from aira.ciparse import parse_ci_gates
 from aira.secrets import _looks_private
+from aira.sourcetext import executed_commands, only_prints
 
 from tests.test_ci_tests_detection import CI, STEP, runs_tests, step
 
@@ -39,10 +40,27 @@ def _measure_hostile(name):
     runs_tests(STEP % "          python a.py", files={"a.py": '\\"' * 100000})
 
 
+GAP = " " * 190000
+HOSTILE_SOURCES = {
+    "gap after for": "for" + GAP,
+    "gap in a for-of loop": "for (const" + GAP,
+    "gap after a name": "a" + GAP + "=" + GAP,
+    "gap in a function": "def f" + GAP + "(",
+    "blank lines": "for\n" + "\n" * 190000,
+    "many loops": "for a in b\n" * 17000,
+}
+
+
+def _measure_hostile_source(name):
+    for path in ("a.py", "a.js"):
+        executed_commands(path, 'run(a)\nx = ["a", "b"]\n' + HOSTILE_SOURCES[name])
+        only_prints(path, HOSTILE_SOURCES[name])
+
+
 class HostileInput(unittest.TestCase):
     def test_a_strange_ci_file_cannot_hang_or_stop_the_audit(self):
-        for name in HOSTILE:
-            p = multiprocessing.Process(target=_measure_hostile, args=(name,))
+        for measure, name in [(_measure_hostile, n) for n in HOSTILE] + [(_measure_hostile_source, n) for n in HOSTILE_SOURCES]:
+            p = multiprocessing.Process(target=measure, args=(name,))
             p.start()
             p.join(10)
             hung = p.is_alive()

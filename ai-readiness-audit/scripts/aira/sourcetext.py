@@ -71,6 +71,8 @@ def _names(text):
 
 def _sources(names, code):
     """The given names, plus every name whose value can reach them."""
+    # Long gaps carry no meaning and make the patterns slow.
+    code = re.sub(r"\n\s+", "\n", re.sub(r"[^\S\n]+", " ", code))
     flows = [(_names(to), _names(source)) for rx in FLOW_RES for to, source in rx.findall(code)]
     flows += [(_names(to), {source}) for source, to in EACH_RE.findall(code)]
     flows += [(_names(parameters), {function}) for rx in FUNCTION_RES for function, parameters in rx.findall(code)]
