@@ -6,6 +6,13 @@ ICON = {"green": "GREEN", "amber": "AMBER", "red": "RED"}
 FENCE = chr(96) * 3
 
 
+def plain(text):
+    """Text from the audited repository, such as a file name, can't add markup or new lines to the report."""
+    text = "".join(c if c.isprintable() else " " for c in str(text)).replace("`", "'")
+    text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return text.replace("[", "\\[").replace("]", "\\]")
+
+
 def fence(lang, text):
     lang = {"text": "", "make": "makefile"}.get(lang, lang)
     return "%s%s\n%s%s" % (FENCE, lang, text, FENCE)
@@ -17,7 +24,7 @@ def note(text, who="Claude's explanation of the measured data"):
 
 def secrets_section(s):
     L = ["", "## Possible committed secrets", "", s["note"], ""]
-    L += ["- %s: `%s` (%s)" % ("Likely" if r["likely"] else "Worth a look", r["where"], r["kind"]) for r in s["rows"]]
+    L += ["- %s: %s (%s)" % ("Likely" if r["likely"] else "Worth a look", plain(r["where"]), r["kind"]) for r in s["rows"]]
     if s["hidden"]:
         L.append("- and %d more in the JSON" % s["hidden"])
     if s["in_tests"]:
@@ -60,12 +67,12 @@ def render_md(m):
             "   - Shipping speed: %s" % r["shipping_speed"],
             "   - Breakage: %s" % r["breakage"],
             "   - Evidence: %s (%s%s, check %s)"
-            % (r["evidence"], r["area"], "" if r["score"] is None else ", %s/%s" % (r["score"], r["max"]), r["evidence_check_id"]),
+            % (plain(r["evidence"]), r["area"], "" if r["score"] is None else ", %s/%s" % (r["score"], r["max"]), r["evidence_check_id"]),
         ]
     if not m["risks"]:
         L.append("No area scored below 3.")
     L += ["", "### Do these first", ""]
-    L += ["%d. %s (%s)" % (i, p["title"], p["area"]) for i, p in enumerate(m["first"], 1)] or ["Nothing urgent: keep the current checks passing."]
+    L += ["%d. %s (%s)" % (i, plain(p["title"]), p["area"]) for i, p in enumerate(m["first"], 1)] or ["Nothing urgent: keep the current checks passing."]
     L += ["", "## Scores by area", "", "| Area | What it covers | Type | Score |", "| --- | --- | --- | --- |"]
     for a in m["areas"]:
         L.append("| %s | %s | %s | %s/%s |" % (a["name"], a["plain"], a.get("kind", ""), "n/a" if a["score"] is None else a["score"], a["max"]))

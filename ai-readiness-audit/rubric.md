@@ -44,7 +44,7 @@ All 12 areas weigh the same. Code hygiene guards was added as its own area rathe
 
 ## Top risks and fix plan
 
-- **Top risks:** problems measured in this repository first, in this order: no tests; a likely secret key; no CI, or tests CI never runs, or CI that skips pull requests; private-looking settings files; checks allowed to fail; a test-to-source ratio under 0.5; a file over 500 lines that changed at least 5 times and in at least 2% of the commits read; more than 5% of commits over 500 lines. Any places left go to the areas with the lowest score (enforcement first on ties). Each area gets one place at most. See `docs/adr/0003-say-what-was-not-checked.md` in the repository.
+- **Top risks:** problems measured in this repository first, in this order: no tests; a likely secret key; no CI, or tests CI never runs, or CI that skips pull requests; private-looking settings files; checks allowed to fail; a test-to-source ratio under 0.5; a file over 500 lines that changed at least 5 times and in at least 2% of the commits read; at least 15% of commits over 500 lines. Any places left go to the areas with the lowest score (enforcement first on ties). Each area gets one place at most. See `docs/adr/0003-say-what-was-not-checked.md` in the repository.
 - **Fix plan:** every failed check, starting with the top risks and then enforcement, with a ready-to-paste fix from the library in `scripts/aira/fix_library_*.py`, chosen for the repo's main language (JavaScript/TypeScript, Python, Go, or generic). Same failed checks, same plan.
 
 ## Possible committed secrets

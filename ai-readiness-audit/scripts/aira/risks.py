@@ -39,6 +39,8 @@ HOTSPOT = (
 HOTSPOT_LINES = 500
 HOTSPOT_CHANGES = 5
 HOTSPOT_SHARE = 0.02
+# The check fails above 5%, but it is only a top risk when large commits are a habit.
+LARGE_COMMIT_SHARE = 0.15
 
 
 def _risk(area, check_id, text, evidence, first_step=None):
@@ -114,7 +116,8 @@ def measured_risks(d, areas):
         out.append(_risk(by_key["context_size"], "context.hotspot", HOTSPOT, evidence, "Split %s into smaller files" % h["path"]))
     if "review.large_commits" in gap:
         share = (d["delivery"].get("source_only") or d["delivery"])["share_commits_over_500_lines"]
-        add("change_review", "review.large_commits", None, "%d%% of recent commits change more than 500 lines." % round(100 * share))
+        if share >= LARGE_COMMIT_SHARE:
+            add("change_review", "review.large_commits", None, "%d%% of recent commits change more than 500 lines." % round(100 * share))
     return [r for r in out if r]
 
 

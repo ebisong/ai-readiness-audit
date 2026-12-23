@@ -1,10 +1,12 @@
 """The report must not reassure: missing tests, untested setup and possible secrets are said out loud."""
 
+import copy
 import unittest
 
 from aira.render_html import render_html
 from aira.render_md import render_md
 from aira.report_model import build_model
+from aira.risks import measured_risks
 
 from tests.test_regression_fixtures import area, measure
 
@@ -70,6 +72,14 @@ class Secrets(unittest.TestCase):
         for path in ("web/.env", "example/cert.p12", "certs/public.pem"):
             self.assertEqual(self.hits[path]["confidence"], "review", path)
 
+    def test_a_test_settings_file_with_a_private_value_is_not_exempt(self):
+        self.assertEqual(self.hits[".env.production.test"]["confidence"], "likely")
+
+    def test_a_file_name_cannot_add_markup_to_the_report(self):
+        m = build_model(self.d)
+        self.assertIn("docs/a'&lt;b&gt;\\[x\\](y).txt", render_md(m))
+        self.assertNotIn("a`<b>", render_html(m))
+
     def test_a_key_in_source_is_the_top_risk(self):
         self.assertEqual(risk_ids(self.d)[0], "secrets.keys")
 
@@ -93,6 +103,16 @@ class SpecificRisks(unittest.TestCase):
         self.assertNotIn("hygiene.tool", risks)
 
 
+class LargeCommits(unittest.TestCase):
+    def test_only_a_habit_of_large_commits_is_a_top_risk(self):
+        for share, expected in ((0.06, False), (0.24, True)):
+            d = copy.deepcopy(measure("f7-no-tests"))
+            d["delivery"]["source_only"]["share_commits_over_500_lines"] = share
+            next(a for a in d["scores"]["areas"] if a["key"] == "change_review")["failed_checks"] = [{"id": "review.large_commits", "gap": "g"}]
+            ids = [r["evidence_check_id"] for r in measured_risks(d, d["scores"]["areas"])]
+            self.assertEqual("review.large_commits" in ids, expected, share)
+
+
 class CiClaims(unittest.TestCase):
     def test_test_scripts_and_wrapped_tools_count_as_running_tests(self):
         found = measure("f8-secrets-hotspot")["tests"]["ci_files_mentioning_tests"]
@@ -100,7 +120,7 @@ class CiClaims(unittest.TestCase):
 
     def test_clearing_a_build_cache_is_not_a_check_allowed_to_fail(self):
         ci = measure("f8-secrets-hotspot")["agent_constraints"]["ci_gates"]
-        self.assertEqual(ci["allowed_to_fail_gate_steps"], [])
+        self.assertEqual([e["location"] for e in ci["allowed_to_fail_gate_steps"]], [".github/workflows/quoted.yml:8"])
 
 
 if __name__ == "__main__":

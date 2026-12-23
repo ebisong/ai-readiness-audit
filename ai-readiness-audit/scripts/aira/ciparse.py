@@ -50,6 +50,9 @@ GATE_CMD_RE = re.compile(
 )
 
 
+CACHE_CMD_RE = re.compile(r"^\s*(for \w+ in \$\()?gh (actions-)?cache (delete|list)\b[^&;]*(;\s*do)?$|^\s*gh extension install\b[^&;|]*$")
+
+
 REPORT_RE = re.compile(
     r"(?i)(comment|issue|report|summary|notify|notification|slack|upload|artifact|annotat|badge|label|publish|"
     r"post[- ]|deploy|release|status[- ]update|coverage[- ]report)"
@@ -108,9 +111,8 @@ def classify_allow_failure(repo, ci_files):
                 "flag": "continue-on-error" if st["continue_on_error"] else "allow_failure",
             }
             run_wo_read = "\n".join(l for l in st["run"].splitlines() if not re.match(r"^\s*read\b", l))
-            # A quoted name such as "prod-build-main" is data, not a build command.
-            run_wo_read = re.sub(r"\$\{\{.*?\}\}", "", run_wo_read)
-            run_wo_read = re.sub(r"""(["'])[^"'\s]*\1""", "", run_wo_read)
+            # Clearing a cache checks nothing, whatever the cache is called.
+            run_wo_read = "\n".join(l for l in run_wo_read.splitlines() if not CACHE_CMD_RE.search(l))
             if REPORT_RE.search(desc) and not GATE_CMD_RE.search(run_wo_read):
                 entry["reason"] = "reporting step (issues, comments, reports)"
                 info.append(entry)

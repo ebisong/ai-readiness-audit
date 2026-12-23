@@ -13,7 +13,7 @@ SECRET_FILE_RE = re.compile(
 )
 
 
-SAFE_ENV_RE = re.compile(r"\.env(\..+)?\.(example|sample|template|defaults?|test|ci)$", re.I)
+SAFE_ENV_RE = re.compile(r"\.env((\..+)?\.(example|sample|template)|\.(defaults?|test|ci))$", re.I)
 
 
 SECRET_PATTERNS = [
