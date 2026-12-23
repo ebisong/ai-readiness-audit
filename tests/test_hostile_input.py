@@ -49,6 +49,8 @@ HOSTILE_SOURCES = {
     "gap after a name": "a" + GAP + "=" + GAP,
     "gap in a function": "def f" + GAP + "(",
     "blank lines": "for\n" + "\n" * 190000,
+    "many strings in a call": "run(" + '"a", ' * 40000 + ")",
+    "many strings in a list": "run([" + '"a", ' * 40000 + "])",
     "many loops": "for a in b\n" * 17000,
 }
 
@@ -79,6 +81,12 @@ class HostileInput(unittest.TestCase):
             hung = p.is_alive()
             p.kill()
             self.assertFalse(hung, folder)
+
+    def test_a_long_chain_of_shell_scripts_ends(self):
+        for name in ("test%d.sh", "ci/run%d.sh"):
+            files = {name % i: "bash %s\n" % (name % (i + 1)) for i in range(400)}
+            files["package.json"] = '{"scripts": {"test": "bash %s"}}' % (name % 0)
+            self.assertFalse(step("npm test", {**files, name % 400: "echo\n"}), name)
 
     def test_a_long_chain_of_make_targets_ends(self):
         rules = "".join("t%d: t%d\n" % (i, i + 1) for i in range(3000))

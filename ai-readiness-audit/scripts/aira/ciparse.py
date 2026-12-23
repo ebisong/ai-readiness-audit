@@ -89,6 +89,16 @@ def makefile_recipes(repo, fset):
     return out
 
 
+def makefile_default(repo, fset):
+    """The target that make runs when none is named: .DEFAULT_GOAL, or the first target."""
+    for mf in ("GNUmakefile", "makefile", "Makefile", "justfile", "Justfile"):
+        if mf in fset:
+            goal = re.search(r"(?m)^\.DEFAULT_GOAL[ \t]*[:?]?=[ \t]*(\S+)", read_text(repo, mf) or "")
+            names = [target for target, _, _ in _makefile_rules(repo, {mf}) if not target.startswith(".")]
+            return goal.group(1) if goal else (names or [""])[0]
+    return ""
+
+
 def makefile_prerequisites(repo, fset):
     # Make combines the prerequisites of every rule for the same target.
     out = {}

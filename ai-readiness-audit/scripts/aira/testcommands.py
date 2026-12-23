@@ -57,6 +57,15 @@ OTHER_COMMANDS = set(
     "echo printf exit true false : cat ls rm cp mv mkdir cd export set source . grep sed awk find git gh curl wget chmod touch tar zip which type "
     "command hash test [ [[ eslint prettier tsc vue-tsc biome oxlint stylelint ruff mypy black flake8 pyright pylint shellcheck".split()
 )
+# Options and subcommands that list, compile or describe tests without running them.
+NO_RUN_FLAGS = {"--no-run", "--collect-only", "--co", "--listTests", "--list", "--list-tests", "--dry-run", "--show-only"}
+NO_RUN_BY_TOOL = {
+    "go": ({"-c", "-list"}, set()),
+    "ctest": ({"-N"}, set()),
+    "vitest": (set(), {"list"}),
+    "cargo": (set(), {"list", "archive"}),
+    "swift": (set(), {"list"}),
+}
 SHELLS = {"bash", "sh", "zsh"}
 INTERPRETERS = {"python", "node", "tsx", "ts-node", "ruby", "php", "perl"}
 CODE_FILE_RE = re.compile(r"\.(sh|bash|py|[cm]?[jt]s|rb|php|pl)$")
@@ -95,6 +104,14 @@ def is_install(words):
 def program_name(words):
     """python for .venv/bin/python3.12"""
     return re.sub(r"(?<=[a-z])[\d.]+$", "", os.path.basename(words[0]))
+
+
+def runs_no_tests(words):
+    """Whether the command only lists, compiles or describes tests, as in cargo test --no-run or vitest list."""
+    if not words:
+        return False
+    flags, subcommands = NO_RUN_BY_TOOL.get(program_name(words), (set(), set()))
+    return bool(NO_RUN_FLAGS & set(words) or flags & set(words) or subcommands & set(words[1:3]) or words[-1] in ("--help", "--version"))
 
 
 def starts_test_runner(words):
