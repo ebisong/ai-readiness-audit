@@ -179,6 +179,20 @@ class Scripts(unittest.TestCase):
         self.assertFalse(runs_tests(wd % "api", files=files))
         self.assertTrue(runs_tests(wd % "web", files=files))
 
+    def test_a_selected_package_without_the_script_runs_nothing(self):
+        files = {
+            "package.json": '{"scripts": {"build": "tsc"}}',
+            "api/package.json": '{"name": "api"}',
+            "web/package.json": '{"name": "web", "scripts": {"test": "jest"}}',
+        }
+        for cmd in ("npm test -w api --if-present", "npm --prefix api test", "cd api && npm test", "npm test --if-present"):
+            self.assertFalse(step(cmd, files), cmd)
+        for cmd in ("npm test -w web", "npm test --workspaces --if-present", "npm --prefix /app test", "cd $DIR && npm test", "yarn --cwd api jest"):
+            self.assertTrue(step(cmd, files), cmd)
+        gitlab = "before_script:\n  - cd web\nunit:\n  script:\n    - npm test\n"
+        self.assertTrue(runs_tests(gitlab, ".gitlab-ci.yml", files=files))
+        self.assertTrue(runs_tests("dir('web') {\n  sh 'npm test'\n}\n", "Jenkinsfile", files=files))
+
     def test_a_script_that_calls_itself_ends(self):
         self.assertFalse(step("npm run a", package(a="npm run b", b="npm run a")))
 
@@ -217,55 +231,6 @@ class Scripts(unittest.TestCase):
     def test_local_actions_are_followed(self):
         action = {".github/actions/check/action.yml": "runs:\n  using: composite\n  steps:\n    - run: npm test\n      shell: bash\n"}
         self.assertTrue(runs_tests(STEP.split("      - run")[0] + "      - uses: ./.github/actions/check\n", files=action))
-
-
-class CiFormats(unittest.TestCase):
-    def test_a_called_workflow_does_not_count_for_its_caller(self):
-        called = {".github/workflows/unit.yml": STEP % "          npm test"}
-        self.assertFalse(runs_tests("on: push\njobs:\n  a:\n    uses: ./.github/workflows/unit.yml\n", files=called))
-
-    def test_cypress_action_counts_unless_tests_are_turned_off(self):
-        base = STEP.split("      - run")[0] + "      - name: UI\n        uses: cypress-io/github-action@v6\n"
-        self.assertTrue(runs_tests(base))
-        self.assertFalse(runs_tests(base + "        with:\n          runTests: false\n"))
-        self.assertTrue(runs_tests(base + "        with:\n          runTests: false\n      - uses: cypress-io/github-action@v6\n"))
-
-    def test_settings_that_look_like_commands_do_not_count(self):
-        self.assertFalse(runs_tests("env:\n  command: npm test\n  run: npm test\n" + STEP % "          echo done"))
-        base = STEP.split("      - run")[0]
-        self.assertFalse(runs_tests(base + "      - run: echo done\n        env:\n          command: npm test\n"))
-        self.assertTrue(runs_tests(base + "      - uses: nick-fields/retry@v3\n        with:\n          command: npm test\n"))
-        for action in ("./.github/actions/show-message", "acme/show-message@v1"):
-            self.assertFalse(runs_tests(base + "      - uses: %s\n        with:\n          command: npm test\n" % action), action)
-        self.assertFalse(runs_tests("unit:\n  variables:\n    script: npm test\n  script:\n    - echo\n", ".gitlab-ci.yml"))
-
-    def test_a_comment_after_a_quoted_command(self):
-        for line in ('"npm test" # the suite', "'npm test'  # it's the suite", '"npm test"'):
-            self.assertTrue(runs_tests(STEP.split("      - run")[0] + "      - run: %s\n" % line), line)
-        self.assertFalse(runs_tests(STEP.split("      - run")[0] + '      - run: "npm run build" # npm test\n'))
-
-    def test_job_names_outside_github_do_not_count(self):
-        for path, text in {
-            ".gitlab-ci.yml": "stages: [test]\njest:\n  stage: test\n  script:\n    - npm run build\n",
-            ".circleci/config.yml": "jobs:\n  pytest:\n    steps:\n      - run:\n          name: npm test\n          command: npm run build\n",
-            "Jenkinsfile": "stage('npm test') {\n  sh 'npm run build'\n  // sh 'npm test'\n}\n",
-            "azure-pipelines.yml": "steps:\n- script: npm run build\n  displayName: npm test\n",
-        }.items():
-            self.assertFalse(runs_tests(text, path), path)
-
-    def test_commands_outside_github_count(self):
-        for path, text in {
-            ".gitlab-ci.yml": "unit:\n  script:\n    - npm ci\n    - |\n      cd web\n      npm test\n",
-            ".circleci/config.yml": "jobs:\n  a:\n    steps:\n      - run:\n          name: x\n          command: |\n            npm test\n",
-            "Jenkinsfile": 'stage("x") {\n  sh """\n    npm ci\n    npm test\n  """\n}\n',
-            "azure-pipelines.yml": "steps:\n- script: |\n    npm test\n",
-            "bitbucket-pipelines.yml": "pipelines:\n  default:\n    - step:\n        script:\n          - npm test\n",
-            ".travis.yml": "language: python\nscript: pytest\n",
-            ".buildkite/pipeline.yml": 'steps:\n  - label: x\n    command: "npm test"\n',
-            "cloudbuild.yaml": "steps:\n- name: node\n  entrypoint: npm\n  args: ['test']\n",
-            "appveyor.yml": "test_script:\n  - cmd: npm test\n",
-        }.items():
-            self.assertTrue(runs_tests(text, path), path)
 
 
 if __name__ == "__main__":

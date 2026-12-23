@@ -40,6 +40,7 @@ def _measure_hostile(name):
     runs_tests(STEP % "          python a.py", files={"a.py": '\\"' * 100000})
 
 
+PACKAGES = {"package.json": '{"scripts": {"test": "jest"}}'}
 GAP = " " * 190000
 HOSTILE_SOURCES = {
     "gap after for": "for" + GAP,
@@ -68,6 +69,15 @@ class HostileInput(unittest.TestCase):
             p.join()
             self.assertFalse(hung, name + " took over 10 seconds")
             self.assertEqual(p.exitcode, 0, name)
+
+    def test_a_folder_outside_the_repository_ends(self):
+        for folder in ("/app", "/", "../..", "//x"):
+            p = multiprocessing.Process(target=step, args=("npm --prefix %s test\ncd %s && npm test" % (folder, folder), PACKAGES))
+            p.start()
+            p.join(10)
+            hung = p.is_alive()
+            p.kill()
+            self.assertFalse(hung, folder)
 
     def test_a_long_chain_of_make_targets_ends(self):
         rules = "".join("t%d: t%d\n" % (i, i + 1) for i in range(3000))
