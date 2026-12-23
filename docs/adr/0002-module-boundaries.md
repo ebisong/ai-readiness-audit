@@ -8,7 +8,7 @@ Helper 3.1.0 was one 2,000-line file. An agent editing it had to read all of it,
 ## Decision
 The package `aira/` is split into layers with one permitted dependency direction:
 
-- **measure** (`common`, `gitstats`, `generated`, `workflows`, `ciparse`, `citrace`, `cicommands`, `citests`, `shell`, `sourcetext`, `packages`, `testcommands`, `inlinetests`, `agent_hooks`, `signals`, `method_signals`, `repo_docs`, `hygiene`, `knip_run`, `secrets`, `raw`) reads files and git history.
+- **measure** (`common`, `gitstats`, `generated`, `workflows`, `ciparse`, `citrace`, `cicommands`, `ciyaml`, `citests`, `shell`, `sourcetext`, `packages`, `testcommands`, `inlinetests`, `agent_hooks`, `signals`, `method_signals`, `repo_docs`, `hygiene`, `knip_run`, `secrets`, `raw`) reads files and git history.
 - **score** (`checks`, `score_base`, `score_method`, `risks`, `fixes`, `fix_library_*`, `fix_snippets`) turns measurements into scores, ranked gaps and the fix plan. It does not read the repository.
 - **report** (`report_model`, `render_*`) works only from the JSON. It can't import measure or score code, so a report can never compute a number of its own.
 - **entry** (`main`) wires measure and score together.

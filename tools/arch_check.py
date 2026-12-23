@@ -29,6 +29,7 @@ LAYERS = {
         "citrace",
         "citests",
         "cicommands",
+        "ciyaml",
         "shell",
         "sourcetext",
         "packages",

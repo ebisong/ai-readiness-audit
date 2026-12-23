@@ -126,8 +126,10 @@ class _Tracer:
         if not words or words[0] in OTHER_COMMANDS or is_install(words):
             return False
         name, rest = program_name(words), words[1:]
-        if name in SHELLS and "-c" in rest[:-1]:
-            return self.runs_tests(rest[rest.index("-c") + 1])
+        # bash -c "...", also as -lc or -ceu
+        flag = next((i for i, w in enumerate(rest[:-1]) if re.match(r"^-[a-z]*c[a-z]*$", w)), None) if name in SHELLS else None
+        if flag is not None:
+            return self.runs_tests(rest[flag + 1])
         if name == "concurrently":
             return any(self.runs_tests(re.sub(r"^npm:", "npm run ", w)) for w in rest if not w.startswith("-"))
         if JVM_RE.match(words[0]):
@@ -168,11 +170,11 @@ class _Tracer:
         return [w for w in words[:1] + (words[1:5] if runs_files else []) if CODE_FILE_RE.search(w)]
 
     def _package_script(self, manager, rest):
-        words, bodies = self.packages.resolve(manager, rest, self.cwd)
+        words, bodies, known = self.packages.resolve(manager, rest, self.cwd)
         name = words[0] if words else ""
         if not bodies:
             # A package manager also runs installed tools by name, as in yarn jest.
-            return bool(name) and (starts_test_runner(words) or bool(TEST_NAME_RE.search(name)) or self._file(name))
+            return bool(name) and (starts_test_runner(words) or not known and bool(TEST_NAME_RE.search(name)) or self._file(name))
         before = self.cwd
         for folder, body in bodies:
             self.cwd = folder
@@ -260,11 +262,6 @@ def ci_files_running_tests(repo, files, fset, ci_files):
         runs = any(tracer.runs_tests(c) for c in ci_commands(f, text))
         if f.startswith(".github/"):
             runs = runs or _github_action_runs_tests(tracer, repo, fset, text)
-        elif f == ".travis.yml":
-            # Travis runs the language's default test command when a file sets no script.
-            runs = runs or ("language:" in text and not re.search(r"(?m)^[ \t]*(-\s+)?script\s*:", text))
-        elif f == "azure-pipelines.yml":
-            runs = runs or bool(re.search(r"(?m)^[ \t]*command\s*:\s*['\"]?test['\"]?\s*$|^[ \t]*-\s+task\s*:\s*VSTest@", text))
         if runs:
             out.append(f)
     return out
