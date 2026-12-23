@@ -9,6 +9,8 @@ COMMAND_KEYS = (
 )
 GITHUB_KEYS = "run|command"
 # Mappings that hold settings, so a key inside them is never a command.
+# Actions that run their "command" input. What another action does with it can't be seen from the workflow.
+RUNS_ITS_INPUT_RE = re.compile(r"(?i)^(?!\./).*(retry|run|exec|command|cypress)")
 SETTINGS = {"env", "environment", "variables", "labels", "outputs", "matrix"}
 ITEM_KEY_RE = re.compile(r"^(?:cmd|ps|sh|pwsh|bash|command)\s*:\s+")
 # Longer lines are generated or hostile, not commands a person wrote.
@@ -69,8 +71,8 @@ def _parent_key(lines, i, column):
     return ""
 
 
-def _step_folder(lines, i, column):
-    """The working-directory set next to the key on line i."""
+def _step_bounds(lines, i, column):
+    """The first line of the step around line i, and where its keys at this column end."""
     first = i
     while (
         first
@@ -79,12 +81,29 @@ def _step_folder(lines, i, column):
         and (not lines[first - 1].strip() or _indent(lines[first - 1]) >= column - 2)
     ):
         first -= 1
-    for j in range(first, min(len(lines), i + MAX_STEP_LINES)):
-        if j > i and lines[j].strip() and _indent(lines[j]) < column:
-            break
-        m = FOLDER_RE.match(lines[j])
+    end = i + 1
+    while end < min(len(lines), i + MAX_STEP_LINES) and (not lines[end].strip() or _indent(lines[end]) >= column):
+        end += 1
+    return first, end
+
+
+def _step_folder(lines, i, column):
+    """The working-directory set next to the key on line i."""
+    for line in lines[slice(*_step_bounds(lines, i, column))]:
+        m = FOLDER_RE.match(line)
         if m and len(m.group(1)) == column:
             return _unquote(m.group(2))
+    return ""
+
+
+def _action_of(lines, i):
+    """The action of the step whose "with:" block holds line i."""
+    depth = _indent(lines[i])
+    for j in range(i, max(-1, i - MAX_STEP_LINES), -1):
+        m = re.match(r"^(\s*(?:-\s+)?)with\s*:", lines[j])
+        if m and len(m.group(1)) < depth:
+            step = lines[slice(*_step_bounds(lines, j, len(m.group(1))))]
+            return next((u.group(1) for u in (re.match(r"^\s*(?:-\s+)?uses\s*:\s*['\"]?([^'\"\s#]+)", ln) for ln in step) if u), "")
     return ""
 
 
@@ -120,6 +139,7 @@ def yaml_values(text, keys):
             else:
                 j = i + 1
         parent = _parent_key(lines, i, column)
+        parent = "action" if parent == "with" and RUNS_ITS_INPUT_RE.match(_action_of(lines, i)) else parent
         if parent not in SETTINGS:
             out.append((m.group(3), items, _step_folder(lines, i, column), parent))
         i = j
@@ -151,8 +171,8 @@ def ci_commands(path, text):
     default = UNKNOWN_FOLDER if re.search(r"(?m)^[ \t]*defaults\s*:", text) and "working-directory" in text else ""
     github = path.startswith(".github/")
     for key, items, folder, parent in yaml_values(text, GITHUB_KEYS if github else COMMAND_KEYS):
-        # On GitHub "command" is only an input for an action, such as one that retries a command.
-        if github and key == "command" and parent != "with":
+        # On GitHub "command" is only an input, and it counts for actions that run it, such as nick-fields/retry.
+        if github and key == "command" and parent != "action":
             continue
         items = ["npm " + s for s in items] if key == "customCommand" else items
         if items:

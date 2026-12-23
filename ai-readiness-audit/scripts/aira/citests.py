@@ -138,7 +138,9 @@ class _Tracer:
         if code is not None:
             return any(self.runs_tests(c) for c in executed_commands(path, code))
         # "wrapper -- command" runs the command, whether the wrapper is a tool or a package script.
-        wrapped = rest[rest.index("--") + 1 :] if "--" in rest else []
+        # After a script or an interpreter, "--" only starts the script's own arguments.
+        runs_script = name in SHELLS | INTERPRETERS or CODE_FILE_RE.search(words[0])
+        wrapped = rest[rest.index("--") + 1 :] if "--" in rest and not runs_script else []
         rest = rest[: rest.index("--")] if wrapped else rest
         if wrapped and self._command_runs_tests(wrapped):
             return True

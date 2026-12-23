@@ -149,12 +149,14 @@ class Scripts(unittest.TestCase):
 
     def test_a_tool_name_passed_to_a_script_is_not_a_test_run(self):
         self.assertFalse(step("python ci/check.py pytest", {"ci/check.py": 'print("done")\n'}))
+        self.assertFalse(step("python ci/check.py -- pytest", {"ci/check.py": 'print("done")\n'}))
         self.assertFalse(step("bash ci/check.sh pytest", {"ci/check.sh": "ruff check .\n"}))
 
     def test_a_test_script_that_only_prints_or_lints_does_not_count(self):
         self.assertFalse(step("npm test", package(test="node -e \\\"console.log('hello')\\\"")))
         self.assertFalse(step("npm test", package(test="python -c 'print(1); exit(1)'")))
         self.assertTrue(step("npm test", package(test='node -e \\"console.log(1); check()\\"')))
+        self.assertTrue(step("npm test", package(test="node -e \\\"console.log(require('assert').strictEqual(1, 2))\\\"")))
         self.assertFalse(step("npm test", dict(package(test="bash ci/lint.sh"), **{"ci/lint.sh": "ruff check .\n"})))
 
     def test_the_selected_package_decides(self):
@@ -195,15 +197,20 @@ class Scripts(unittest.TestCase):
         self.assertFalse(step("python ci/check.py", {"ci/check.py": 'print("now run npm test")\n'}))
 
     def test_only_strings_that_are_executed_count_in_other_languages(self):
-        for text in ('message = "pytest"\n', '"""Run pytest first."""\n', '# run(["pytest"])\n', 'NAMES = ["jest", "pytest"]\n'):
+        unrelated = 'NAMES = ["pytest", "-q"]\ncommand = ["echo", "done"]\nsubprocess.run(command)\n'
+        for text in ('message = "pytest"\n', '"""Run pytest first."""\n', '# run(["pytest"])\n', 'NAMES = ["jest", "pytest"]\n', unrelated):
             self.assertFalse(step("python ci/check.py", {"ci/check.py": text}), text)
         for text in (
             'subprocess.run(\n    ["pytest", "-q"],\n    check=True,\n)\n',
             'CHECKS = [("unit", [PY, "-m", "unittest", "discover"])]\nfor name, cmd in CHECKS:\n    subprocess.run(cmd)\n',
             'os.system("npm ci && npm test")\n',
+            'def check(name, cmd):\n    subprocess.run(cmd, check=True)\n\ncheck("unit", ["pytest", "-q"])\n',
+            'STEPS = {"unit": ["pytest", "-q"]}\nfor step in STEPS.values():\n    cmd = step + extra\n    subprocess.run(cmd)\n',
             "import pytest\npytest.main()\n",
         ):
             self.assertTrue(step("python ci/check.py", {"ci/check.py": text}), text)
+        loop = 'const steps = [["npm", "test"]];\nfor (const [bin, ...args] of steps) {\n  spawnSync(bin, args);\n}\n'
+        self.assertTrue(step("node ci/check.mjs", {"ci/check.mjs": loop}))
         self.assertTrue(step("node ci/check.mjs", {"ci/check.mjs": "await $`npm test`;\n"}))
         self.assertTrue(step("node ci/check.mjs", {"ci/check.mjs": 'execSync("npx vitest run", { stdio: "inherit" });\n'}))
 
@@ -228,6 +235,8 @@ class CiFormats(unittest.TestCase):
         base = STEP.split("      - run")[0]
         self.assertFalse(runs_tests(base + "      - run: echo done\n        env:\n          command: npm test\n"))
         self.assertTrue(runs_tests(base + "      - uses: nick-fields/retry@v3\n        with:\n          command: npm test\n"))
+        for action in ("./.github/actions/show-message", "acme/show-message@v1"):
+            self.assertFalse(runs_tests(base + "      - uses: %s\n        with:\n          command: npm test\n" % action), action)
         self.assertFalse(runs_tests("unit:\n  variables:\n    script: npm test\n  script:\n    - echo\n", ".gitlab-ci.yml"))
 
     def test_a_comment_after_a_quoted_command(self):

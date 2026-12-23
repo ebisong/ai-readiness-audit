@@ -16,9 +16,21 @@ _STRINGS = {
 }
 EXEC_CALL = r"\b(?:run|call|check_call|check_output|getoutput|Popen|system|shell_exec|passthru|execa?\w*|spawn\w*|sh)\s*\("
 TEST_API_RE = re.compile(r"\bpytest\.main\s*\(|\bunittest\.(?:main|TextTestRunner)\b|\bstartVitest\s*\(|\brunCLI\s*\(")
-LITERAL_RE = re.compile(r"\s*[rbfRBF]{0,2}[\"'`\[]")
+# Where a value goes from one name to another: loops, assignments and function parameters, as (to, from).
+FLOW_RES = [
+    re.compile(r"\bfor\s+([^\n]{1,100}?)\s+in\s+([^\n:]{1,200})"),
+    re.compile(r"\bfor\s*\(\s*(?:const|let|var)\s+([^\n]{1,100}?)\s+of\s+([^\n)]{1,200})"),
+    re.compile(r"(?m)^[ \t]*(?:(?:const|let|var)\s+)?(\w[\w, ]{0,80}?)\s*=\s*([^\n=][^\n]{0,200})"),
+]
+EACH_RE = re.compile(r"\b(\w+)\.(?:forEach|map)\(\s*(?:async\s*)?\(?([^)=]{0,100})")
+FUNCTION_RES = [re.compile(r"\b(?:def|function)\s+(\w+)\s*\(([^)]{0,200})"), re.compile(r"\b(\w+)\s*=\s*(?:async\s*)?\(([^)]{0,200})\)\s*=>")]
+OWNER_RE = re.compile(r"(\w+)\s*(?::[^=\n]{0,80})?=\s*$|(\w+)\s*$")
+MAX_FLOW_STEPS = 10
+# A script that starts tests is small. Only the start of a huge file is read, to keep the audit fast.
+MAX_SOURCE = 200_000
+PRINT_NAME = r"\b(?:print|puts|echo|console\.\w+|process\.exit|sys\.exit|exit|die)\b"
 INERT_LINE_RE = re.compile(
-    r"^[\s(){}\[\];,]*$|^\s*(?:(?:print|puts|echo|console\.\w+|process\.exit|sys\.exit|exit|die)\b|import\b|from\b|use\b|require\b"
+    r"^[\s(){}\[\];,]*$|^\s*(?:(?:" + PRINT_NAME + r")|import\b|from\b|use\b|require\b"
     r"|pass\b|def main\(|main\(|if __name__|(?:const|let|var)\s.*\brequire\()"
 )
 
@@ -34,9 +46,15 @@ def code_only(path, text):
     return re.sub("(?s)" + strings + "|" + comments, lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
 
 
+def _inert(part):
+    # A print call can still run something, as in console.log(assert.equal(1, 2)).
+    calls = re.sub(r"\brequire\s*\(\s*\)", "", re.sub(PRINT_NAME, "", part))
+    return bool(INERT_LINE_RE.match(part)) and (not re.match(r"\s*(?:%s)" % PRINT_NAME, part) or not re.search(r"\w\s*\(", calls))
+
+
 def only_prints(path, text):
     """True when a program does nothing but import, print and exit."""
-    return all(INERT_LINE_RE.match(part) for part in re.split(r"[\n;]", code_only(path, text)))
+    return all(_inert(part) for part in re.split(r"[\n;]", code_only(path, text)))
 
 
 def _string_value(token):
@@ -47,18 +65,37 @@ def _string_value(token):
     return re.sub(r"\\(.)", r"\1", token[1:].rstrip(token[0]))
 
 
+def _names(text):
+    return set(re.findall(r"[A-Za-z_]\w*", text))
+
+
+def _sources(names, code):
+    """The given names, plus every name whose value can reach them."""
+    flows = [(_names(to), _names(source)) for rx in FLOW_RES for to, source in rx.findall(code)]
+    flows += [(_names(to), {source}) for source, to in EACH_RE.findall(code)]
+    flows += [(_names(parameters), {function}) for rx in FUNCTION_RES for function, parameters in rx.findall(code)]
+    names = set(names)
+    for _ in range(MAX_FLOW_STEPS):
+        reached = set().union(*(source for to, source in flows if to & names)) - names
+        if not reached:
+            break
+        names |= reached
+    return names
+
+
 def executed_commands(path, text):
     """Shell commands a program runs: the strings inside calls such as subprocess.run(...) and execSync(...).
 
-    A program that runs a command held in a variable also gets its lists of strings read, as in CHECKS = [["pytest", "-q"]].
+    A list of strings also counts when it can reach such a call through variables, as in CHECKS = [["pytest", "-q"]].
     """
+    text = text[:MAX_SOURCE]
     comments, strings = _patterns(path)
     runs_backticks = ext(path) in (".rb", ".pl", ".php")
     token_re = re.compile(
         r"(?s)(?P<comment>%s)|(?P<direct>%s)|(?P<string>%s)|(?P<call>%s)|(?P<open>[(\[{])|(?P<close>[)\]}])"
         % (comments, ("" if runs_backticks else r"\$") + _BACKTICK, strings, EXEC_CALL)
     )
-    commands, lists, frames, calls, from_variable = [], [], [], [], False
+    commands, lists, frames, calls, executed = [], [], [], [], set()
     for m in token_re.finditer(text):
         kind, token = m.lastgroup, m.group(0)
         if kind == "direct":
@@ -67,18 +104,21 @@ def executed_commands(path, text):
             for frame in calls[-1:] + (frames[-1:] if frames and frames[-1][0] == "[" else []):
                 frame[1].append(_string_value(token))
         elif kind == "call":
-            frames.append(("call", []))
+            frames.append(("call", [], ""))
             calls.append(frames[-1])
-            from_variable = from_variable or not LITERAL_RE.match(text[m.end() : m.end() + 200])
+            executed |= _names(text[m.end() : m.end() + 200].split(")")[0])
         elif kind == "open":
-            frames.append((token, []))
+            owner = OWNER_RE.search(text[max(0, m.start() - 120) : m.start()])
+            frames.append((token, [], (owner.group(1) or owner.group(2)) if owner else ""))
         elif kind == "close" and frames:
-            opened, values = frames.pop()
+            owners = {owner for _, _, owner in frames[-MAX_FLOW_STEPS:]}
+            opened, values, _ = frames.pop()
             if opened == "call":
                 calls.pop()
                 commands.append(" ".join(values))
             elif opened == "[" and len(values) > 1:
-                lists.append(" ".join(values))
+                lists.append((" ".join(values), owners))
     if TEST_API_RE.search(code_only(path, text)):
         commands.append("pytest")
-    return [c for c in commands + (lists if from_variable else []) if c]
+    names = _sources(executed, code_only(path, text)) if lists and executed else set()
+    return [c for c in commands + [c for c, owners in lists if owners & names] if c]
