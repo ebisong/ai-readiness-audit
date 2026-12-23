@@ -1,8 +1,8 @@
 # AI-readiness report: expressjs/express
 
-_Commit 43fca52d28a4 (2026-11-03), 216 files, 500 commits analysed, helper 4.1.0. Runs entirely on your machine. No code leaves it._
+_Commit 43fca52d28a4 (2026-11-03), 216 files, 500 commits analysed, helper 4.2.0. Runs entirely on your machine. No code leaves it._
 
-**Sample report: the public expressjs/express repository, measured with helper 4.1.0. Notes labelled Claude's were written for this sample.**
+**Sample report: the public expressjs/express repository, measured with helper 4.2.0. Notes labelled Claude's were written for this sample.**
 
 ## One-page summary
 
@@ -583,6 +583,7 @@ Some files exceed the 500-line hard budget, so a single file can crowd the agent
 
 - File-name signals only. Whether each planted violation really fails its check is not measured (the audit does not run tests).
 - Presence only. Whether the environment actually starts is not measured (the audit never runs project code).
+- Where pull request time goes: no pull request history was given.
 - Whether branch protection requires CI to pass before merge (a GitHub/GitLab setting, not stored in the repo).
 - Whether check settings and config files are protected from agent edits (e.g. CODEOWNERS helps but enforcement is not measured).
 - Whether missing config or a skipped required check fails rather than passes (only obvious '|| true' patterns are detected).

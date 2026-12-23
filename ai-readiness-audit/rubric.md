@@ -51,6 +51,17 @@ All 12 areas weigh the same. Code hygiene guards was added as its own area rathe
 
 Listed in both reports by path and line, never by value, and not scored. "Likely" means a known key format or a private-looking file in product code. Matches in docs, samples and tests, loose matches, placeholders, local database passwords, secret files that hold only templates, and settings meant for the browser are "worth a look". A clean scan is not proof there are no secrets.
 
+## Where pull request time goes
+
+Optional, never scored. `scripts/aira/flow.py` splits each merged pull request's time, from ready for review to merge:
+
+- **Review:** time that ended with a review by someone other than the author.
+- **Rework:** time that ended with a commit, including updates from main.
+- **Checks:** hours after the last commit when a check was running, or until the first review bot answered. A check run again days later counts only the hours it ran.
+- **Merge:** the rest, up to the merge.
+
+It reads up to 40 checks and the last 30 reviews of each pull request. Older-style commit statuses carry no times, so the report counts them and says so. It needs at least 10 merged pull requests. Dependency-bot updates are left out, and so is the slowest tenth, because one forgotten pull request could decide the result. The largest share is the hold-up, with two exceptions. If half the pull requests merge within an hour, they are not the hold-up. If rework is largest and at least a third of the small changes (200 lines or fewer) touch 5 or more files, the hold-up is spread-out code. These cutoffs are a judgment. See `docs/adr/0004-pull-request-timing-is-opt-in.md` in the repository.
+
 ## Generated files
 
 File-size budgets, hotspots and commit-size stats exclude generated files: `.gitattributes` `linguist-generated`, `linguist-vendored` or `-diff`; lockfiles; compiled output in build or vendor folders; minified, bundled or generated file names; generated headers; lines over 1,000 characters. Both raw and source-only numbers are reported. A `scripts/` folder counts as product code when it holds most of the code and there is no `src/`, `lib/` or similar source root.
@@ -62,4 +73,5 @@ File-size budgets, hotspots and commit-size stats exclude generated files: `.git
 - Whether the environment actually starts, and whether tests pass.
 - Whether public port types expose only permitted capabilities, and whether check settings are protected from agent edits.
 - Whether planted violations really fail their check.
+- Time spent before a pull request opens, and pull request timing at all unless the user allowed the optional export.
 - Dead-code and unused-dependency counts, unless the user allowed the optional knip run.

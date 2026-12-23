@@ -10,7 +10,7 @@ This repository is the AI Readiness Audit, a Claude Code skill. The skill folder
 
 ## Hard rules
 - The scripts measure and score. Claude only explains and cites. Never add a step where Claude estimates a number; write "not measured" instead.
-- The skill must run with Python 3.8+ and the standard library only. No network access, ever. `tools/arch_check.py` enforces this.
+- The skill must run with Python 3.8+ and the standard library only. The scripts never use the network; `tools/arch_check.py` enforces this. The one network step is the opt-in `gh` query in SKILL.md (`docs/adr/0004`).
 - Keep the layers: measure modules never import score or report modules; the report layer works only from the JSON. See `docs/adr/0002-module-boundaries.md`.
 - Output must be deterministic: same repository state, same JSON and reports. No timestamps in the reports.
 - Every scoring change needs a regression fixture (`regression-fixtures/*.json`) and an assertion in `tests/test_regression_fixtures.py`.

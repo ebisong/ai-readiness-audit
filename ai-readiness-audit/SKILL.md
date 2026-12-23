@@ -6,7 +6,7 @@ license: MIT
 
 # AI-readiness audit for AI coding agents
 
-**Read-only promise.** This audit only reads files and git history. It never edits, commits or pushes code, never installs packages, never runs the application, and never sends anything anywhere. It writes two files in the repository root, `ai-readiness-report.html` and `ai-readiness-report.md`, plus scratch files in /tmp. Say this to the user before you start: **"Runs entirely on your machine. No code leaves it."**
+**Read-only promise.** This audit only reads files and git history. It never edits, commits or pushes code, never installs packages, never runs the application, and never sends your code anywhere. The one network request, pull request timing from GitHub, runs only if the user says yes. It writes two files in the repository root, `ai-readiness-report.html` and `ai-readiness-report.md`, plus scratch files in /tmp. Say this to the user before you start: **"Runs entirely on your machine. No code leaves it."**
 
 ## The question this audit answers
 
@@ -17,16 +17,24 @@ How well does this repository constrain and verify an AI coding agent's work wit
 1. **The scripts measure and score. You explain.** Every score, grade, headline answer, top risk and fix comes from `scripts/collect_stats.py`. Never compute, adjust or override them.
 2. **Do not invent findings.** Every claim you write must come from the JSON or from a file you opened. Cite the JSON field, for example `(scores.areas[tests])`.
 3. **Say "not measured" instead of guessing.** If the JSON lists something under `not_measured`, or a value is missing, write "not measured".
-4. **Stay read-only.** Only read files and run read-only git commands. No installs, builds, formatters with write flags, commits, pushes or network calls.
+4. **Stay read-only.** Only read files and run read-only git commands. No installs, builds, formatters with write flags, commits or pushes. No network calls, except the pull request timing query in step 1 after the user says yes.
 5. **Secrets:** report file paths and line numbers only. Never open, print or copy a suspected secret value.
 6. **Wording:** plain English for a CEO first, then detail for engineers. Gloss any technical term the first time (for example "CI (checks that run on every change)"). Describe the team's situation, never label the reader's background.
 
 ## Steps
 
 ### 1. Tell the user what will happen
-One or two sentences: read-only, two report files written, nothing leaves the machine.
+One or two sentences: read-only, two report files written, no code leaves the machine. The only network request is the optional one below.
 
 **Optional knip run (JavaScript/TypeScript repos only).** If the repo has a `package.json`, ask: "May I run knip, if it is already installed in this repo, to count unused files and dependencies? It installs nothing and uses no network." Only if the user says yes, add `--run-knip` in step 2. Otherwise the report says "not measured" for those counts.
+
+**Optional pull request timing (GitHub repos only).** If `gh auth status` succeeds and the repo's remote is on GitHub, ask: "May I ask GitHub for the times and sizes of your last 30 merged pull requests? It shows where changes get stuck. It reads no code, titles, comments or people's names, and changes nothing." Only if the user says yes, run this from the repository root, then add `--pr-history /tmp/ai-readiness-prs.json` in step 2:
+
+```
+gh api graphql -F owner='{owner}' -F repo='{repo}' -F query=@"${CLAUDE_SKILL_DIR}/scripts/pr_timing.graphql" > /tmp/ai-readiness-prs.json
+```
+
+If GitHub answers with a 502, run it once more with `-F count=15` added. If it still fails, leave the flag out and say the timing was not measured. Never widen the query.
 
 ### 2. Measure
 From the repository root:
@@ -55,6 +63,7 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/collect_stats.py" . --out /tmp/ai-readiness
 | `method.enforcement.traced_checks` | Architecture checks traced from CI steps and hooks through package scripts, make targets and local files; schedule-only checks are listed separately |
 | `agent_constraints.ci_gates` | CI files, pull-request triggers, gate steps allowed to fail, and informational (reporting) steps |
 | `evolvability_fitness_functions.agent_hooks` | Agent hooks committed in the repo; user-level hooks can't be seen |
+| `flow` | Where pull request time goes: `stages` (share of hours in review, rework, checks and waiting to merge), `hold_up` and its one `fix`. Never scored. `status` is "not measured" without the optional export |
 | `generated_files`, `delivery.source_only` | Generated files excluded from size and commit stats, and the source-only commit numbers |
 | `hotspots.*`, `code_health.possible_committed_secrets` | Most-changed and largest files; possible secrets (paths only, each marked `likely` or `review`) |
 
@@ -78,9 +87,9 @@ Write `/tmp/ai-readiness-notes.json`. Every field is optional; the reports are c
 python3 "${CLAUDE_SKILL_DIR}/scripts/render_report.py" --stats /tmp/ai-readiness-stats.json --explanations /tmp/ai-readiness-notes.json --html ai-readiness-report.html --md ai-readiness-report.md
 ```
 
-The renderer is deterministic and offline. It builds the one-page CEO summary (score dial, enforcement score, red/amber/green headline answers, top 3 risks and what they mean for shipping speed and breakage), the area table, the fix plan with snippets, the comparison with public repositories, detailed findings, the trust line and the closing offer. Do not edit the generated files by hand.
+The renderer is deterministic and offline. It builds the one-page CEO summary (score dial, enforcement score, red/amber/green headline answers, top 3 risks and what they mean for shipping speed and breakage), where pull request time goes (if measured), the area table, the fix plan with snippets, the comparison with public repositories, detailed findings, the trust line and the closing offer. Do not edit the generated files by hand.
 
 ### 7. Finish
-Open `ai-readiness-report.html` in the browser if you can (`open` on macOS, `xdg-open` on Linux, `start` on Windows); otherwise give its full path. Tell the user the overall score, the enforcement score and the three top risks in one short paragraph, and mention the Print / save as PDF button for sharing.
+Open `ai-readiness-report.html` in the browser if you can (`open` on macOS, `xdg-open` on Linux, `start` on Windows); otherwise give its full path. Tell the user the overall score, the enforcement score and the three top risks in one short paragraph. If `flow.status` is "measured", lead with `flow.hold_up.title` and its fix. Then mention the Print / save as PDF button for sharing.
 
 An example from a public repository is in [examples/sample-report.md](examples/sample-report.md).
