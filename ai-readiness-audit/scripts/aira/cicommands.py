@@ -10,6 +10,10 @@ GITHUB_KEYS = "run|command"
 ITEM_KEY_RE = re.compile(r"^(?:cmd|ps|sh|pwsh|bash|command)\s*:\s+")
 # Longer lines are generated or hostile, not commands a person wrote.
 MAX_LINE = 2000
+MAX_STEP_LINES = 200
+UNKNOWN_FOLDER = "-"
+FOLDER_RE = re.compile(r"^(\s*(?:-\s+)?)(?:working-directory|working_directory|workingDirectory)\s*:\s+(.+)$")
+QUOTED_RE = re.compile(r"^(?:\"((?:[^\"\\]|\\.)*)\"|'((?:[^']|'')*)')\s*(?:#.*)?$", re.S)
 BLOCK_RE = re.compile(r"^[|>][+\-0-9]*\s*(#.*)?$")
 JENKINS_RE = re.compile(
     r"\b(?:sh|bat|pwsh|powershell)\b[ \t]*(?:\(\s*)?(?:[^'\"\n]{0,200}?\bscript\s*:\s*)?(\"\"\"(?:.|\n)*?\"\"\"|'''(?:.|\n)*?'''|\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*')"
@@ -21,10 +25,13 @@ def _indent(line):
 
 
 def _unquote(value):
-    value = value.strip()
-    if len(value) > 1 and value[0] == value[-1] and value[0] in "'\"" and value[0] not in value[1:-1].replace('\\"', ""):
-        return value[1:-1].replace('\\"', '"')
-    return value
+    """A quoted YAML value without its quotes and any comment after it. A plain value is left for the shell reader."""
+    m = QUOTED_RE.match(value.strip())
+    if not m:
+        return value.strip()
+    if m.group(1) is None:
+        return m.group(2).replace("''", "'")
+    return re.sub(r"\\(.)", lambda e: {"n": "\n", "t": "\t"}.get(e.group(1), e.group(1)), m.group(1))
 
 
 def _nested(lines, i, column):
@@ -48,8 +55,28 @@ def _scalar(value, lines, i, column):
     return []
 
 
+def _step_folder(lines, i, column):
+    """The working-directory set next to the key on line i."""
+    first = i
+    while (
+        first
+        and i - first < MAX_STEP_LINES
+        and not re.match(r"^\s*-\s", lines[first])
+        and (not lines[first - 1].strip() or _indent(lines[first - 1]) >= column - 2)
+    ):
+        first -= 1
+    for j in range(first, min(len(lines), i + MAX_STEP_LINES)):
+        if j > i and lines[j].strip() and _indent(lines[j]) < column:
+            break
+        m = FOLDER_RE.match(lines[j])
+        if m and len(m.group(1)) == column:
+            return _unquote(m.group(2))
+    return ""
+
+
 def yaml_values(text, keys):
-    """Values of the given keys anywhere in a YAML file, as (key, [items]) in file order."""
+    """Values of the given keys anywhere in a YAML file, as (key, [items], folder) in file order."""
+    # The folder is the step's own working directory, or "" when it sets none.
     key_re = re.compile(r"^(\s*(?:-\s+)?)(['\"]?)(%s)\2\s*:(?:\s+(.*))?$" % keys)
     lines, out, i = text.splitlines(), [], 0
     while i < len(lines):
@@ -78,7 +105,7 @@ def yaml_values(text, keys):
                     j += 1
             else:
                 j = i + 1
-        out.append((m.group(3), items))
+        out.append((m.group(3), items, _step_folder(lines, i, column)))
         i = j
     return out
 
@@ -86,8 +113,8 @@ def yaml_values(text, keys):
 def _cloudbuild(text):
     # Each step names an image and may name an entrypoint; its args are the rest of one command.
     out = []
-    for block in re.split(r"(?m)^\s*-\s+(?=(?:name|id|args|entrypoint)\s*:)", text):
-        values = dict((k, v) for k, v in yaml_values(block, "name|entrypoint|args") if v)
+    for block in re.split(r"(?m)^[ \t]*-\s+(?=(?:name|id|args|entrypoint)\s*:)", text):
+        values = {k: v for k, v, _ in yaml_values(block, "name|entrypoint|args") if v}
         program = (values.get("entrypoint") or [values.get("name", [""])[0].split("/")[-1].split(":")[0]])[0]
         args = values.get("args", [])
         out += [" ".join([program] + args)] + [a for a in args if " " in a]
@@ -104,6 +131,11 @@ def ci_commands(path, text):
     if path.startswith("cloudbuild"):
         return _cloudbuild(text)
     out = []
-    for key, items in yaml_values(text, GITHUB_KEYS if path.startswith(".github/") else COMMAND_KEYS):
-        out += ["npm " + s for s in items] if key == "customCommand" else items
+    # A default folder for a whole job or file is not matched to its steps, so their folder is unknown.
+    default = UNKNOWN_FOLDER if re.search(r"(?m)^[ \t]*defaults\s*:", text) and "working-directory" in text else ""
+    for key, items, folder in yaml_values(text, GITHUB_KEYS if path.startswith(".github/") else COMMAND_KEYS):
+        items = ["npm " + s for s in items] if key == "customCommand" else items
+        if items:
+            folder = folder.replace("'", "") or default
+            out.append("\n".join((["cd '%s'" % folder] if folder else []) + items))
     return out

@@ -21,9 +21,9 @@ def parse_ci_gates(repo, ci_files):
         t = read_text(repo, f) or ""
         if f.startswith(".github/"):
             if (
-                re.search(r"(?m)^\s*pull_request\s*:", t)
+                re.search(r"(?m)^[ \t]*pull_request\s*:", t)
                 or re.search(r"(?m)^on\s*:\s*(\[[^\]]*pull_request|pull_request\s*$)", t)
-                or re.search(r"(?m)^\s*-\s*pull_request\s*$", t)
+                or re.search(r"(?m)^[ \t]*-\s*pull_request\s*$", t)
             ):
                 gates["runs_on_pull_request"] = True
             if "pull_request_target" in t:
@@ -50,7 +50,7 @@ GATE_CMD_RE = re.compile(
 )
 
 
-CACHE_CMD_RE = re.compile(r"\bgh (actions-)?cache (delete|list)\b(?:\$\{\{.*?\}\}|(?!\$\(|[<>]\()[^|&;`\n])*")
+CACHE_CMD_RE = re.compile(r"\bgh (actions-)?cache (delete|list)\b(?:\$\{\{(?:(?!\$\{\{).)*?\}\}|(?!\$\(|[<>]\()[^|&;`\n])*")
 
 
 REPORT_RE = re.compile(

@@ -3,6 +3,7 @@
 import re
 
 from .common import ext
+from .sourcetext import code_only
 
 RUST_TEST_RE = re.compile(r"^\s*#\[(?:\w+::)*(?:test|rstest|test_case|wasm_bindgen_test|quickcheck)\b")
 RUST_TEST_MODULE_RE = re.compile(r"^\s*#\[cfg\((?:all\()?\s*test\b")
@@ -26,7 +27,7 @@ def inline_test_lines(path, text):
     rust = ext(path) == ".rs"
     if not rust and "import.meta.vitest" not in text:
         return 0
-    lines, total, i = text.splitlines(), 0, 0
+    lines, total, i = code_only(path, text).splitlines(), 0, 0
     while i < len(lines):
         start = i
         if rust and (RUST_TEST_RE.match(lines[i]) or RUST_TEST_MODULE_RE.match(lines[i])):

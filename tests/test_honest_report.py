@@ -3,6 +3,7 @@
 import copy
 import unittest
 
+from aira.inlinetests import inline_test_lines
 from aira.render_html import render_html
 from aira.render_md import plain, render_md
 from aira.report_model import build_model
@@ -60,6 +61,16 @@ class InlineTests(unittest.TestCase):
         self.assertIsNone(d["scores"]["grade_cap_reason"])
         self.assertEqual(d["scores"]["headline_questions"][0]["answer"], "yes")
         self.assertNotIn("tests", [r["area_key"] for r in d["scores"]["top_risks"]])
+
+    def test_commented_out_or_quoted_tests_do_not_count(self):
+        rust = "#[cfg(test)]\nmod tests {\n    #[test]\n    fn a() {}\n}\n"
+        vitest = "if (import.meta.vitest) {\n  it('a', () => {});\n}\n"
+        self.assertEqual(inline_test_lines("a.rs", "/*\n%s*/\n" % rust), 0)
+        self.assertEqual(inline_test_lines("a.rs", 'const X: &str = r#"\n%s"#;\n' % rust), 0)
+        self.assertEqual(inline_test_lines("a.rs", "fn f<'a>(x: &'a str) -> char { '\"' }\n" + rust), 5)
+        self.assertEqual(inline_test_lines("a.ts", "/*\n%s*/\n" % vitest), 0)
+        self.assertEqual(inline_test_lines("a.ts", "const x = `\n%s`;\n" % vitest), 0)
+        self.assertEqual(inline_test_lines("a.ts", vitest), 3)
 
 
 class StartingTheApp(unittest.TestCase):

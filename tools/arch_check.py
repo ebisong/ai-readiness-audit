@@ -30,6 +30,8 @@ LAYERS = {
         "citests",
         "cicommands",
         "shell",
+        "sourcetext",
+        "packages",
         "inlinetests",
         "agent_hooks",
         "signals",

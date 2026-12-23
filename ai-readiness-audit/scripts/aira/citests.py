@@ -4,10 +4,11 @@ import os
 import re
 
 from .cicommands import MAX_LINE, ci_commands
-from .ciparse import load_package_scripts, makefile_prerequisites, makefile_recipes
-from .citrace import PM_SKIP
+from .ciparse import makefile_prerequisites, makefile_recipes
 from .common import read_text
+from .packages import NAME_OPTIONS, PATH_OPTIONS, Packages
 from .shell import split_commands
+from .sourcetext import executed_commands, only_prints
 
 # A name such as test, test:unit, e2e-test, testDebugUnitTest or --target=test.
 TEST_NAME_RE = re.compile(r"(?:^|[:\-_./=,])tests?(?=$|[:\-_./=,*A-Z])")
@@ -35,7 +36,6 @@ MAX_DEPTH = 40
 MAX_COMMANDS = 5000
 MAX_CYPRESS_STEPS = 50
 INSTALL_VERBS = {"install", "add", "i"}
-VALUE_OPTIONS = {"--filter", "-F", "--prefix", "-C", "--cwd", "--dir", "-w", "--workspace", "workspace"}
 # Words that come before the command that really runs.
 PREFIXES = {"sudo", "then", "do", "else", "elif", "if", "while", "!", "{", "time", "exec", "env", "nohup", "npx", "bunx", "cross-env", "xvfb-run"}
 RUN_PREFIXES = {("uv", "run"), ("poetry", "run"), ("pipenv", "run"), ("pnpm", "exec"), ("yarn", "exec"), ("npm", "exec"), ("pnpm", "dlx")}
@@ -47,8 +47,6 @@ OTHER_COMMANDS = set(
 SHELLS = {"bash", "sh", "zsh"}
 INTERPRETERS = {"python", "python3", "node", "tsx", "ts-node", "ruby", "php", "perl"}
 CODE_FILE_RE = re.compile(r"\.(sh|bash|py|[cm]?[jt]s|rb|php|pl)$")
-STRING_RE = re.compile(r"\"((?:[^\"\\\n]|\\.)*)\"|'((?:[^'\\\n]|\\.)*)'")
-PRINT_RE = re.compile(r"^\s*(#|//|\*)|\b(print|puts|console\.\w+|log\w*(\.\w+)?|die|exit)\s*\(")
 
 
 def _program(words):
@@ -74,7 +72,7 @@ def _is_install(words):
                 return True
             if skip or w in ("pip", "tool", "global"):
                 skip = False
-            elif w in VALUE_OPTIONS or w == "-m":
+            elif w in PATH_OPTIONS | NAME_OPTIONS or w == "-m":
                 skip = True
             elif not w.startswith("-"):
                 return False
@@ -86,23 +84,57 @@ class _Tracer:
 
     def __init__(self, repo, files, fset, context):
         self.repo, self.files, self.fset = repo, files, fset
-        self.scripts, self.recipes, self.prerequisites = context
+        self.packages, self.recipes, self.prerequisites = context
+        self.folders = {""}
+        for f in files:
+            folder = os.path.dirname(f)
+            while folder and folder not in self.folders:
+                self.folders.add(folder)
+                folder = os.path.dirname(folder)
+        # The folder the next command runs in. None means it can't be told.
+        self.cwd = ""
         self.seen = set()
         self.depth = 0
         self.checked = 0
 
+    def _any_command(self, text, check):
+        """Whether check is true for any command in the text, following each "cd" along the way."""
+        before = self.cwd
+        try:
+            for words in split_commands(text):
+                program = _program(words)
+                if program and program[0] in ("cd", "pushd"):
+                    self.cwd = self._folder(program[1] if len(program) > 1 else "-")
+                elif check(words):
+                    return True
+            return False
+        finally:
+            self.cwd = before
+
+    def _folder(self, target):
+        path = os.path.normpath(os.path.join(self.cwd or "", target))
+        path = "" if path == "." else path
+        return path if self.cwd is not None and path in self.folders else None
+
     def runs_tests(self, text):
-        return any(self._command_runs_tests(words) for words in split_commands(text))
+        return self._any_command(text, self._command_runs_tests)
 
     def _named_test_runs(self, text):
         """Something named "test" counts unless all it does is print, install, lint or call scripts that run no tests."""
-        for words in split_commands(text):
-            if self._command_runs_tests(words):
-                return True
-            program = _program(words)
-            if program and program[0] not in OTHER_COMMANDS | PACKAGE_MANAGERS | MAKE and not _is_install(program):
-                return True
-        return False
+        return self._any_command(text, self._may_run_tests)
+
+    def _may_run_tests(self, words):
+        if self._command_runs_tests(words):
+            return True
+        program = _program(words)
+        if not program or program[0] in OTHER_COMMANDS | PACKAGE_MANAGERS | MAKE or _is_install(program):
+            return False
+        files = [f for w in self._file_words(program) for f in self._find(w)]
+        return any(self._visit(("named", f)) and self._named_file_runs(f) for f in files) if files else True
+
+    def _named_file_runs(self, path):
+        text = read_text(self.repo, path) or ""
+        return self._named_test_runs(text) if path.endswith((".sh", ".bash")) else not only_prints(path, text)
 
     def _body_runs_tests(self, name, text):
         return self._named_test_runs(text) if TEST_NAME_RE.search(name) else self.runs_tests(text)
@@ -145,65 +177,74 @@ class _Tracer:
         if name in PACKAGE_MANAGERS:
             return self._package_script(name, rest)
         if name in MAKE:
-            return any(self._make_target(w) for w in rest if not w.startswith("-") and "=" not in w)
+            targets = [w for i, w in enumerate(rest) if not w.startswith("-") and "=" not in w and rest[i - 1 : i] != ["-C"]]
+            return any(TEST_NAME_RE.search(w) if "-C" in rest else self._make_target(w) for w in targets)
         if name in TASK_RUNNERS and any(TEST_NAME_RE.search(w) for w in rest):
             return True
         if name in ("docker", "docker-compose", "podman") and ("run" in rest or "exec" in rest):
             # The command inside the container follows the image or service name.
             start = next((i for i, w in enumerate(rest) if w in PACKAGE_MANAGERS | MAKE | SHELLS), None)
-            return start is not None and self._command_runs_tests(rest[start:])
-        return any(self._file(w) for w in words[:1] + (rest if name in SHELLS | INTERPRETERS else [])[:4])
+            before, self.cwd = self.cwd, None
+            try:
+                return start is not None and self._command_runs_tests(rest[start:])
+            finally:
+                self.cwd = before
+        return any(self._file(w) for w in self._file_words(words))
+
+    def _file_words(self, words):
+        runs_files = os.path.basename(words[0]) in SHELLS | INTERPRETERS
+        return [w for w in words[:1] + (words[1:5] if runs_files else []) if CODE_FILE_RE.search(w)]
 
     def _package_script(self, manager, rest):
-        words, skip = [], False
-        for w in rest:
-            if skip or w in VALUE_OPTIONS:
-                skip = not skip
-            elif not w.startswith("-"):
-                words.append("test" if w in ("t", "tst") else w)
-        explicit = [w for w in words if w in ("run", "run-script")]
-        words = words[words.index(explicit[0]) + 1 :] if explicit else words
-        # Without "run", npm accepts only a few script names, and "ci" or "install" is never a script.
-        if not words or not explicit and (words[0] in PM_SKIP or manager == "npm" and words[0] != "test"):
-            return False
-        name = words[0]
-        bodies = sorted((d, body) for (d, key), body in self.scripts.items() if key == name)
-        if bodies:
-            # The folder isn't always known, so any package's script with this name can count.
-            return any(self._visit(("script", d, name)) and self._body_runs_tests(name, body) for d, body in bodies)
-        return bool(TEST_NAME_RE.search(name)) or self._file(name)
+        name, bodies = self.packages.resolve(manager, rest, self.cwd)
+        if not bodies:
+            return bool(name) and (bool(TEST_NAME_RE.search(name)) or self._file(name))
+        before = self.cwd
+        for folder, body in bodies:
+            self.cwd = folder
+            try:
+                if self._visit(("script", folder, name)) and self._body_runs_tests(name, body):
+                    return True
+            finally:
+                self.cwd = before
+        return False
 
     def _check_make_target(self, target):
-        if target not in self.recipes:
+        # Only the Makefile at the top of the repository is read.
+        if target not in self.recipes or self.cwd:
             return bool(TEST_NAME_RE.search(target))
         if not self._visit(("make", target)):
             return False
         # $(GO) test is "go test"; @, - and + in front of a line are make's own marks.
         body = re.sub(r"\$[({](\w+)[)}]", lambda m: m.group(1).lower(), self.recipes[target])
-        body = re.sub(r"(?m)^\s*[@\-+]+", "", body)
+        body = re.sub(r"(?m)^[ \t]*[@\-+]+", "", body)
         needs = self.prerequisites.get(target, [])
         if not body.strip() and not needs:
             return bool(TEST_NAME_RE.search(target))
         return self._body_runs_tests(target, body) or any(self._make_target(t) for t in needs if t in self.recipes)
 
+    def _find(self, word):
+        """The repository files a path can mean: from the current folder, from the top, or by its ending."""
+        for path in (os.path.normpath(os.path.join(self.cwd or "", word)), os.path.normpath(word)):
+            if path in self.fset:
+                return [path]
+        return [f for f in self.files if f.endswith("/" + path)]
+
     def _file(self, word):
-        path = os.path.normpath(word)
-        if not CODE_FILE_RE.search(path):
+        if not CODE_FILE_RE.search(word):
             return False
-        found = [path] if path in self.fset else [f for f in self.files if f.endswith("/" + path)]
+        found = self._find(word)
         if not found:
-            return bool(TEST_NAME_RE.search(path))
-        return any(self._visit(("file", f)) and self._file_runs_tests(f) for f in found)
+            return bool(TEST_NAME_RE.search(word))
+        return any(self._visit(("file", f, self.cwd)) and self._file_runs_tests(f) for f in found)
 
     def _file_runs_tests(self, path):
         text = read_text(self.repo, path) or ""
         if path.endswith((".sh", ".bash")):
             return self._body_runs_tests(path, text)
         if TEST_NAME_RE.search(path):
-            return True
-        # In other languages a command is a string, or a list of strings on one line.
-        lines = [ln for ln in text.splitlines() if len(ln) <= MAX_LINE and not PRINT_RE.search(ln)]
-        return any(self.runs_tests(" ".join(a or b for a, b in STRING_RE.findall(ln))) for ln in lines)
+            return not only_prints(path, text)
+        return any(self.runs_tests(c) for c in executed_commands(path, text))
 
     def _visit(self, key):
         new = key not in self.seen
@@ -229,7 +270,7 @@ def _cypress_steps(text):
 def _github_action_runs_tests(tracer, repo, fset, text):
     if any(not re.search(r"runTests\s*:\s*['\"]?false", step) for step in _cypress_steps(text)):
         return True
-    for folder in re.findall(r"(?m)^\s*(?:-\s+)?uses\s*:\s*['\"]?(\./[^'\"\s#]+)", text):
+    for folder in re.findall(r"(?m)^[ \t]*(?:-\s+)?uses\s*:\s*['\"]?(\./[^'\"\s#]+)", text):
         for path in (os.path.normpath(folder) + "/action.yml", os.path.normpath(folder) + "/action.yaml"):
             if path in fset and any(tracer.runs_tests(c) for c in ci_commands(".github/action", read_text(repo, path) or "")):
                 return True
@@ -237,7 +278,7 @@ def _github_action_runs_tests(tracer, repo, fset, text):
 
 
 def ci_files_running_tests(repo, files, fset, ci_files):
-    context = (load_package_scripts(repo, files), makefile_recipes(repo, fset), makefile_prerequisites(repo, fset))
+    context = (Packages(repo, files), makefile_recipes(repo, fset), makefile_prerequisites(repo, fset))
     out = []
     for f in ci_files:
         text = read_text(repo, f) or ""
@@ -247,9 +288,9 @@ def ci_files_running_tests(repo, files, fset, ci_files):
             runs = runs or _github_action_runs_tests(tracer, repo, fset, text)
         elif f == ".travis.yml":
             # Travis runs the language's default test command when a file sets no script.
-            runs = runs or ("language:" in text and not re.search(r"(?m)^\s*(-\s+)?script\s*:", text))
+            runs = runs or ("language:" in text and not re.search(r"(?m)^[ \t]*(-\s+)?script\s*:", text))
         elif f == "azure-pipelines.yml":
-            runs = runs or bool(re.search(r"(?m)^\s*command\s*:\s*['\"]?test['\"]?\s*$|^\s*-\s+task\s*:\s*VSTest@", text))
+            runs = runs or bool(re.search(r"(?m)^[ \t]*command\s*:\s*['\"]?test['\"]?\s*$|^[ \t]*-\s+task\s*:\s*VSTest@", text))
         if runs:
             out.append(f)
     return out

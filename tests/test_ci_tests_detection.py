@@ -5,6 +5,7 @@ import os
 import tempfile
 import unittest
 
+from aira.ciparse import parse_ci_gates
 from aira.citests import ci_files_running_tests
 from aira.secrets import _looks_private
 
@@ -71,6 +72,10 @@ class Commands(unittest.TestCase):
             "mvn -B verify",
             "bash scripts/tests-start.sh",
             "make test",
+            'echo "matrix<<EOF" >> "$GITHUB_OUTPUT"\nnpm test',
+            "# see <<EOF\npytest",
+            "cat <<'EOF' > a\necho hi\nEOF\npytest",
+            'grep x <<< "$Y"\npytest',
         ):
             self.assertTrue(step(cmd), cmd)
 
@@ -120,6 +125,33 @@ class Scripts(unittest.TestCase):
     def test_the_whole_script_is_read(self):
         self.assertTrue(step("npm run verify", package(verify="echo %s && pytest" % ("x" * 200))))
 
+    def test_a_test_script_that_runs_a_file_is_judged_by_the_file(self):
+        scripts = package(test="node ci/check.js")
+        prints = '// no tests yet\nconsole.log("add tests here");\nprocess.exit(1);\n'
+        self.assertFalse(step("npm test", dict(scripts, **{"ci/check.js": prints})))
+        self.assertTrue(step("npm test", dict(scripts, **{"ci/check.js": 'const { ok } = require("assert");\nok(run() === 1);\n'})))
+        self.assertFalse(step("node scripts/test.js", {"scripts/test.js": prints}))
+
+    def test_the_selected_package_decides(self):
+        files = {
+            "package.json": '{"scripts": {"test": "vitest run"}}',
+            "packages/api/package.json": '{"name": "@acme/api", "scripts": {"test": "echo none"}}',
+            "packages/web/package.json": '{"name": "@acme/web", "scripts": {"test": "jest", "unit": "jest"}}',
+        }
+        for cmd in (
+            "npm test --workspace api",
+            "npm test -w @acme/api",
+            "npm --prefix packages/api test",
+            "npm test --workspace=api",
+            "cd packages/api && npm test",
+        ):
+            self.assertFalse(step(cmd, files), cmd)
+        for cmd in ("npm test", "yarn workspace @acme/web test", "pnpm --filter=web test", "pnpm -r test", "(cd packages/web; npm run unit)", "pnpm -w test"):
+            self.assertTrue(step(cmd, files), cmd)
+        wd = STEP % "          npm test" + "        working-directory: packages/%s\n"
+        self.assertFalse(runs_tests(wd % "api", files=files))
+        self.assertTrue(runs_tests(wd % "web", files=files))
+
     def test_a_script_that_calls_itself_ends(self):
         self.assertFalse(step("npm run a", package(a="npm run b", b="npm run a")))
 
@@ -133,11 +165,25 @@ class Scripts(unittest.TestCase):
         self.assertTrue(step("python ci/check.py", {"ci/check.py": 'run(["python3", "-m", "unittest"])\n'}))
         self.assertFalse(step("python ci/check.py", {"ci/check.py": 'print("now run npm test")\n'}))
 
+    def test_only_strings_that_are_executed_count_in_other_languages(self):
+        for text in ('message = "pytest"\n', '"""Run pytest first."""\n', '# run(["pytest"])\n', 'NAMES = ["jest", "pytest"]\n'):
+            self.assertFalse(step("python ci/check.py", {"ci/check.py": text}), text)
+        for text in (
+            'subprocess.run(\n    ["pytest", "-q"],\n    check=True,\n)\n',
+            'CHECKS = [("unit", [PY, "-m", "unittest", "discover"])]\nfor name, cmd in CHECKS:\n    subprocess.run(cmd)\n',
+            'os.system("npm ci && npm test")\n',
+            "import pytest\npytest.main()\n",
+        ):
+            self.assertTrue(step("python ci/check.py", {"ci/check.py": text}), text)
+        self.assertTrue(step("node ci/check.mjs", {"ci/check.mjs": "await $`npm test`;\n"}))
+        self.assertTrue(step("node ci/check.mjs", {"ci/check.mjs": 'execSync("npx vitest run", { stdio: "inherit" });\n'}))
+
     def test_local_actions_are_followed(self):
         action = {".github/actions/check/action.yml": "runs:\n  using: composite\n  steps:\n    - run: npm test\n      shell: bash\n"}
         self.assertTrue(runs_tests(STEP.split("      - run")[0] + "      - uses: ./.github/actions/check\n", files=action))
 
 
+SOFT = "jobs:\n  a:\n    steps:\n      - name: x\n        continue-on-error: true\n        run: %s\n"
 HOSTILE = {
     "many flags": (CI, STEP % ("          go " + "-a " * 200)),
     "nested containers": (CI, STEP % ("          docker run " + "sh " * 200)),
@@ -149,6 +195,7 @@ HOSTILE = {
     "many scripts": (CI, STEP % ("          " + "./a.sh;" * 100000)),
     "many Cypress steps": (CI, "runTests: false\n" + "uses: cypress-io/github-action\n" * 20000),
     "open templates": ("secrets.yaml", "a: " + "${" * 400000),
+    "open expressions in a cache command": (CI, SOFT % ("gh cache delete " + "${{" * 60000)),
     "escaped quotes": ("Jenkinsfile", 'sh "\\" ' * 50000),
 }
 
@@ -157,6 +204,11 @@ def _measure_hostile(name):
     path, text = HOSTILE[name]
     runs_tests(text, path)
     _looks_private(path, text)
+    with tempfile.TemporaryDirectory() as repo:
+        os.makedirs(os.path.join(repo, ".github", "workflows"))
+        with open(os.path.join(repo, CI), "w") as fh:
+            fh.write(text)
+        parse_ci_gates(repo, [CI])
     runs_tests(STEP % "          python a.py", files={"a.py": '\\"' * 100000})
 
 
@@ -187,6 +239,11 @@ class CiFormats(unittest.TestCase):
         self.assertTrue(runs_tests(base))
         self.assertFalse(runs_tests(base + "        with:\n          runTests: false\n"))
         self.assertTrue(runs_tests(base + "        with:\n          runTests: false\n      - uses: cypress-io/github-action@v6\n"))
+
+    def test_a_comment_after_a_quoted_command(self):
+        for line in ('"npm test" # the suite', "'npm test'  # it's the suite", '"npm test"'):
+            self.assertTrue(runs_tests(STEP.split("      - run")[0] + "      - run: %s\n" % line), line)
+        self.assertFalse(runs_tests(STEP.split("      - run")[0] + '      - run: "npm run build" # npm test\n'))
 
     def test_job_names_outside_github_do_not_count(self):
         for path, text in {

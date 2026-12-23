@@ -9,25 +9,18 @@ MAX_WORDS = 500
 SEPARATORS = "\n;|&()"
 
 
-def _drop_heredoc_bodies(text):
-    out, end = [], None
-    for line in text.split("\n"):
-        if end is not None:
-            if line.strip() == end:
-                end = None
-            continue
-        out.append(line)
-        m = HEREDOC_RE.search(line)
-        end = m.group(2) if m else None
-    return "\n".join(out)
+def _after_heredoc(text, i, end):
+    """The index after a here-document body that starts at i. Like a shell, an unclosed one runs to the end."""
+    m = re.compile(r"^[ \t]*%s[ \t]*$" % re.escape(end), re.M).search(text, i)
+    return m.end() if m else len(text)
 
 
 def split_commands(text):
     """Each command as a list of words, quotes removed. Comments and here-document bodies are left out."""
     # A CI expression such as ${{ matrix.command }} is one word to the shell.
     text = EXPRESSION_RE.sub(lambda m: re.sub(r"[^\w.\-]", "", m.group(1)), text)
-    text = _drop_heredoc_bodies(re.sub(r"\\\r?\n", " ", text))
-    commands, words, word = [], [], None
+    text = re.sub(r"\\\r?\n", " ", text)
+    commands, words, word, heredocs = [], [], None, []
     i, n = 0, len(text)
     while i < n:
         c = text[i]
@@ -44,6 +37,12 @@ def split_commands(text):
             while i < n and text[i] != "\n":
                 i += 1
             continue
+        if text.startswith("<<", i):
+            m = None if text.startswith("<<<", i) else HEREDOC_RE.match(text, i)
+            if m:
+                heredocs.append(m.group(2))
+            i = m.end() if m else i + 3
+            continue
         if c.isspace() or c in SEPARATORS:
             if word is not None:
                 words.append(word)
@@ -51,6 +50,11 @@ def split_commands(text):
             if c in SEPARATORS and words:
                 commands.append(words[:MAX_WORDS])
                 words = []
+            if c == "\n" and heredocs:
+                for end in heredocs:
+                    i = _after_heredoc(text, i + 1, end)
+                heredocs = []
+                continue
         elif c == "\\" and i + 1 < n:
             word = (word or "") + text[i + 1]
             i += 1

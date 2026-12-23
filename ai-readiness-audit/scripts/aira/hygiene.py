@@ -137,7 +137,7 @@ def _linter_hygiene(repo, files, fset):
             cats.add("complexity")
             ev.add(f)
     for f in ("setup.cfg", ".flake8", "tox.ini"):
-        if f in fset and re.search(r"(?m)^\s*max-complexity\s*=", read_text(repo, f) or ""):
+        if f in fset and re.search(r"(?m)^[ \t]*max-complexity\s*=", read_text(repo, f) or ""):
             cats, ev = found.setdefault("flake8", (set(), set()))
             cats.add("complexity")
             ev.add(f)
