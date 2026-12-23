@@ -3,7 +3,7 @@
 import os
 import re
 
-from .cicommands import ci_commands
+from .cicommands import MAX_LINE, ci_commands
 from .ciparse import load_package_scripts, makefile_prerequisites, makefile_recipes
 from .citrace import PM_SKIP
 from .common import read_text
@@ -11,7 +11,8 @@ from .shell import split_commands
 
 # A name such as test, test:unit, e2e-test, testDebugUnitTest or --target=test.
 TEST_NAME_RE = re.compile(r"(?:^|[:\-_./=,])tests?(?=$|[:\-_./=,*A-Z])")
-OPTIONS = r"(?:\s+[-+]\S+(?:\s+\S+)?)*?"
+# An option's value can't start like an option. Without that, long lists of options take exponential time.
+OPTIONS = r"(?:\s+[-+]\S+(?:\s+[^\s\-+]\S*)?)*?"
 RUNNER_RE = re.compile(
     r"(?:^|\s)(?:"
     r"(?:\S*/)?(?:pytest|py\.test|unittest|jest|vitest|mocha|ava|jasmine|rspec|phpunit|pest|tox|nox|gotestsum|ctest|bats|nextest)(?:\.(?:js|phar|cmd))?"
@@ -29,6 +30,8 @@ PACKAGE_MANAGERS = {"npm", "pnpm", "yarn", "bun"}
 TASK_RUNNERS = {"turbo", "nx", "rake", "composer", "lerna", "moon", "task", "mise", "hatch", "pdm", "deno", "invoke", "inv", "run-s", "run-p", "npm-run-all"}
 MAKE = {"make", "gmake", "just"}
 INSTALLERS = PACKAGE_MANAGERS | set("pip pip3 uv poetry pipx pdm conda mamba apt apt-get apk yum dnf brew choco gem bundle composer go cargo dotnet".split())
+# Real CI setups nest a few levels. The limit keeps an odd file from exhausting the stack.
+MAX_DEPTH = 40
 INSTALL_VERBS = {"install", "add", "i"}
 VALUE_OPTIONS = {"--filter", "-F", "--prefix", "-C", "--cwd", "--dir", "-w", "--workspace", "workspace"}
 # Words that come before the command that really runs.
@@ -83,6 +86,7 @@ class _Tracer:
         self.repo, self.files, self.fset = repo, files, fset
         self.scripts, self.recipes, self.prerequisites = context
         self.seen = set()
+        self.depth = 0
 
     def runs_tests(self, text):
         return any(self._command_runs_tests(words) for words in split_commands(text))
@@ -100,7 +104,22 @@ class _Tracer:
     def _body_runs_tests(self, name, text):
         return self._named_test_runs(text) if TEST_NAME_RE.search(name) else self.runs_tests(text)
 
+    def _nested(self, check, value):
+        if self.depth >= MAX_DEPTH:
+            return False
+        self.depth += 1
+        try:
+            return check(value)
+        finally:
+            self.depth -= 1
+
     def _command_runs_tests(self, words):
+        return self._nested(self._check_command, words)
+
+    def _make_target(self, target):
+        return self._nested(self._check_make_target, target)
+
+    def _check_command(self, words):
         words = _program(words)
         if not words or words[0] in OTHER_COMMANDS or _is_install(words):
             return False
@@ -127,7 +146,8 @@ class _Tracer:
             return True
         if name in ("docker", "docker-compose", "podman") and ("run" in rest or "exec" in rest):
             # The command inside the container follows the image or service name.
-            return any(self._command_runs_tests(rest[i:]) for i, w in enumerate(rest) if w in PACKAGE_MANAGERS | MAKE | SHELLS)
+            start = next((i for i, w in enumerate(rest) if w in PACKAGE_MANAGERS | MAKE | SHELLS), None)
+            return start is not None and self._command_runs_tests(rest[start:])
         return any(self._file(w) for w in words[:1] + (rest if name in SHELLS | INTERPRETERS else [])[:4])
 
     def _package_script(self, manager, rest):
@@ -149,7 +169,7 @@ class _Tracer:
             return any(self._visit(("script", d, name)) and self._body_runs_tests(name, body) for d, body in bodies)
         return bool(TEST_NAME_RE.search(name)) or self._file(name)
 
-    def _make_target(self, target):
+    def _check_make_target(self, target):
         if target not in self.recipes:
             return bool(TEST_NAME_RE.search(target))
         if not self._visit(("make", target)):
@@ -178,7 +198,7 @@ class _Tracer:
         if TEST_NAME_RE.search(path):
             return True
         # In other languages a command is a string, or a list of strings on one line.
-        lines = [ln for ln in text.splitlines() if not PRINT_RE.search(ln)]
+        lines = [ln for ln in text.splitlines() if len(ln) <= MAX_LINE and not PRINT_RE.search(ln)]
         return any(self.runs_tests(" ".join(a or b for a, b in STRING_RE.findall(ln))) for ln in lines)
 
     def _visit(self, key):

@@ -116,6 +116,10 @@ class Secrets(unittest.TestCase):
         # A cloud key is never public by design, whatever the setting is called.
         self.assertEqual(self.hits["web/aws.ts"]["confidence"], "likely")
 
+    def test_a_harmless_match_does_not_hide_a_real_one_on_the_same_line(self):
+        for path in ("src/masked.ts", "src/mixed.ts"):
+            self.assertEqual(self.hits[path]["confidence"], "likely", path)
+
     def test_a_hit_in_a_test_file_is_listed_with_its_location(self):
         d = copy.deepcopy(self.d)
         d["code_health"]["possible_committed_secrets"] = [self.hits["tests/upload.test.ts"]]

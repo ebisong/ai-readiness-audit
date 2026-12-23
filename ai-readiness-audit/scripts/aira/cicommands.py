@@ -8,6 +8,8 @@ COMMAND_KEYS = (
 )
 GITHUB_KEYS = "run|command"
 ITEM_KEY_RE = re.compile(r"^(?:cmd|ps|sh|pwsh|bash|command)\s*:\s+")
+# Longer lines are generated or hostile, not commands a person wrote.
+MAX_LINE = 2000
 BLOCK_RE = re.compile(r"^[|>][+\-0-9]*\s*(#.*)?$")
 JENKINS_RE = re.compile(
     r"\b(?:sh|bat|pwsh|powershell)\b\s*\(?\s*(?:[^'\"\n]*?\bscript\s*:\s*)?(\"\"\"(?:.|\n)*?\"\"\"|'''(?:.|\n)*?'''|\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*')"
@@ -97,7 +99,7 @@ def ci_commands(path, text):
     if path.endswith((".sh", ".bash")):
         return [text]
     if path == "Jenkinsfile":
-        code = re.sub(r"(?m)^\s*//.*$", "", text)
+        code = "\n".join(ln for ln in text.splitlines() if len(ln) <= MAX_LINE and not ln.lstrip().startswith("//"))
         return [re.sub(r"^('''|\"\"\"|'|\")|('''|\"\"\"|'|\")$", "", s) for s in JENKINS_RE.findall(code)]
     if path.startswith("cloudbuild"):
         return _cloudbuild(text)

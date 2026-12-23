@@ -90,7 +90,7 @@ def _url_holds_password(value):
 
 def _holds_literal_value(text):
     """Whether a YAML, JSON or TOML secret file has a value of its own, not only templates and placeholders."""
-    text = re.sub(r"(?s)\{\{.*?\}\}|\$\{[^}\n]*\}", "changeme", text)
+    text = re.sub(r"(?s)\{\{(?:(?!\{\{).)*?\}\}|\$\{[^}\n]*\}", "changeme", text)
     parts = []
     for doc in re.split(r"(?m)^---.*$", text):
         if re.search(r"(?m)^kind:\s*['\"]?Secret['\"]?\s*$", doc):
@@ -138,6 +138,16 @@ def _finding(path, line, kind, private=True):
     return {"path": path, "line": line, "kind": kind, "in_test_file": in_test, "confidence": "review" if weak else "likely"}
 
 
+def _matches(path, line):
+    for kind, rx in SECRET_PATTERNS:
+        for m in rx.finditer(line):
+            if kind == "Generic assigned secret" and PLACEHOLDER_RE.search(m.group(2)):
+                continue
+            if kind == "Private key block" and is_test(path) and "TEST" in line.upper():
+                continue
+            yield kind, m
+
+
 def scan_secrets(repo, files):
     findings = []
     for f in files:
@@ -154,15 +164,9 @@ def scan_secrets(repo, files):
         for i, ln in enumerate(text.splitlines(), 1):
             if len(ln) > 2000:
                 continue
-            for kind, rx in SECRET_PATTERNS:
-                m = rx.search(ln)
-                if not m:
-                    continue
-                if kind == "Generic assigned secret" and PLACEHOLDER_RE.search(m.group(2)):
-                    continue
-                if kind == "Private key block" and is_test(f) and "TEST" in ln.upper():
-                    continue
-                findings.append(_finding(f, i, kind, not _public_or_placeholder(kind, ln, m)))
-                break
+            hits = [_finding(f, i, kind, not _public_or_placeholder(kind, ln, m)) for kind, m in _matches(f, ln)]
+            if hits:
+                # One finding per line: a real key wins over an example or a public key next to it.
+                findings.append(next((h for h in hits if h["confidence"] == "likely"), hits[0]))
     findings.sort(key=lambda h: (h["confidence"] != "likely", h["in_test_file"]))
     return findings[:MAX_FINDINGS]

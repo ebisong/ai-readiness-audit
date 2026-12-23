@@ -1,5 +1,6 @@
 """Which CI files run tests: decided from the commands they run, never from names, comments or printed text."""
 
+import multiprocessing
 import os
 import tempfile
 import unittest
@@ -134,6 +135,38 @@ class Scripts(unittest.TestCase):
     def test_local_actions_are_followed(self):
         action = {".github/actions/check/action.yml": "runs:\n  using: composite\n  steps:\n    - run: npm test\n      shell: bash\n"}
         self.assertTrue(runs_tests(STEP.split("      - run")[0] + "      - uses: ./.github/actions/check\n", files=action))
+
+
+HOSTILE = {
+    "many flags": (CI, STEP % ("          go " + "-a " * 200)),
+    "nested containers": (CI, STEP % ("          docker run " + "sh " * 200)),
+    "nested wrappers": (CI, STEP % ("          x " + "-- x " * 3000)),
+    "open expressions": (CI, STEP % ("          " + "${{" * 100000)),
+    "escaped quotes": ("Jenkinsfile", 'sh "\\" ' * 50000),
+}
+
+
+def _measure_hostile(name):
+    path, text = HOSTILE[name]
+    runs_tests(text, path)
+    runs_tests(STEP % "          python a.py", files={"a.py": '\\"' * 100000})
+
+
+class HostileInput(unittest.TestCase):
+    def test_a_strange_ci_file_cannot_hang_or_stop_the_audit(self):
+        for name in HOSTILE:
+            p = multiprocessing.Process(target=_measure_hostile, args=(name,))
+            p.start()
+            p.join(10)
+            hung = p.is_alive()
+            p.kill()
+            p.join()
+            self.assertFalse(hung, name + " took over 10 seconds")
+            self.assertEqual(p.exitcode, 0, name)
+
+    def test_a_long_chain_of_make_targets_ends(self):
+        rules = "".join("t%d: t%d\n" % (i, i + 1) for i in range(3000))
+        self.assertFalse(step("make t0", {"Makefile": rules}))
 
 
 class CiFormats(unittest.TestCase):

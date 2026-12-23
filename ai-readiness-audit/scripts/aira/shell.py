@@ -2,7 +2,7 @@
 
 import re
 
-EXPRESSION_RE = re.compile(r"\$\{\{(.*?)\}\}", re.S)
+EXPRESSION_RE = re.compile(r"\$\{\{((?:(?!\$\{\{).)*?)\}\}", re.S)
 HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_]\w*)\1")
 SEPARATORS = "\n;|&()"
 
