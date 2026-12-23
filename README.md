@@ -57,7 +57,7 @@ Each is answered **yes**, **partial**, **not tested** or **no**, with the eviden
 
 ### Twelve scored areas
 
-Each area is scored from 0 to 3 by fixed checks and all areas count equally. The overall score is out of 100, with a letter grade from A to F. A repository with no automated tests can't score above a D.
+Each area is scored from 0 to 3 by fixed checks and all areas count equally. The overall score is out of 100, with a letter grade from A to F. A repository with no automated tests can't get a grade above D.
 
 | Area | Type | What earns points |
 | --- | --- | --- |

@@ -14,6 +14,7 @@ from .common import CODE_EXT, GENERATED_RE, VERSION, ext, is_skipped, is_test, l
 from .generated import detect_generated
 from .gitstats import churn_and_coupling, delivery_stats, git_info, recent_fix_commits, source_only_commit_stats
 from .hygiene import hygiene_signals
+from .inlinetests import inline_test_lines
 from .knip_run import run_knip
 from .method_signals import boundary_policy_signals, context_size_signals, enforcement_signals, guard_proof_signals
 from .repo_docs import ai_setup_signals, code_health_signals, docs_signals
@@ -52,8 +53,11 @@ def _collect_raw(repo, max_commits, knip=False):  # noqa: C901 - legacy collecto
 
     test_files = [f for f in files if is_test(f)]
     src_files = [f for f in sizes if not is_test(f)]
-    src_loc = sum(sizes[f] for f in src_files)
-    test_loc = sum(sizes[f] for f in test_files if f in sizes)
+    inline_tests = {f: n for f, n in ((f, inline_test_lines(f, texts[f])) for f in src_files) if n}
+    inline_loc = sum(inline_tests.values())
+    src_loc = sum(sizes[f] for f in src_files) - inline_loc
+    test_loc = sum(sizes[f] for f in test_files if f in sizes) + inline_loc
+    test_files += sorted(inline_tests)
 
     ci_files = [
         f
@@ -276,6 +280,7 @@ def _collect_raw(repo, max_commits, knip=False):  # noqa: C901 - legacy collecto
         "tests": {
             "test_files": len(test_files),
             "test_file_examples": test_files[:15],
+            "files_with_inline_tests": sorted(inline_tests)[:15],
             "source_code_files": len(src_files),
             "source_lines": src_loc,
             "test_lines": test_loc,

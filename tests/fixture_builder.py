@@ -32,7 +32,12 @@ def load(name):
 
 
 # Built at run time so this repository never holds a string that looks like a real key.
-PLACEHOLDERS = {"@@FAKE_AWS_KEY@@": "AKIA" + "QWERTYUIOPASDFGH", "@@FAKE_SECRET@@": "QWERTYUIOP" * 3}
+PLACEHOLDERS = {
+    "@@FAKE_AWS_KEY@@": "AKIA" + "QWERTYUIOPASDFGH",
+    "@@AWS_DOCS_KEY@@": "AKIA" + "IOSFODNN7" + "EXAMPLE",
+    "@@FAKE_GOOGLE_KEY@@": "AIza" + "QWERTYUIOP" * 3 + "QWERT",
+    "@@FAKE_SECRET@@": "QWERTYUIOP" * 3,
+}
 
 
 def _write(dest, rel, text, append=False):

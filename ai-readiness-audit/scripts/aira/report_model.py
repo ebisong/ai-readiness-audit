@@ -88,15 +88,13 @@ def load_benchmarks(skill_dir):
 def secrets_view(d, limit=20):
     """Paths and line numbers of possible secrets, likely ones first. The JSON never holds a value."""
     hits = d["code_health"]["possible_committed_secrets"]
-    shown = [h for h in hits if not h["in_test_file"]]
     rows = []
-    for h in shown[:limit]:
+    for h in hits[:limit]:
         where = h["path"] + (":%d" % h["line"] if h["line"] else "")
-        rows.append({"where": where, "kind": h["kind"], "likely": h["confidence"] == "likely"})
+        rows.append({"where": where, "kind": h["kind"] + (", in a test file" if h["in_test_file"] else ""), "likely": h["confidence"] == "likely"})
     return {
         "rows": rows,
-        "hidden": len(shown) - len(rows),
-        "in_tests": len(hits) - len(shown),
+        "hidden": len(hits) - len(rows),
         "note": "Found by pattern, so some may be false alarms. Values are never shown."
         if hits
         else "None found by pattern. That is not proof there are none.",

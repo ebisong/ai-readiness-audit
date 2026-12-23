@@ -12,7 +12,7 @@ def plain(text):
     """Text from the audited repository, such as a file name, can't add markup or new lines to the report."""
     text = "".join(c if c.isprintable() else " " for c in str(text)).replace("`", "'")
     text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    return re.sub(r"([\\\[\]*|~!])", r"\\\1", text)
+    return re.sub(r"([\\\[\]*_|~!])", r"\\\1", text)
 
 
 def fence(lang, text):
@@ -29,8 +29,6 @@ def secrets_section(s):
     L += ["- %s: %s (%s)" % ("Likely" if r["likely"] else "Worth a look", plain(r["where"]), r["kind"]) for r in s["rows"]]
     if s["hidden"]:
         L.append("- and %d more in the JSON" % s["hidden"])
-    if s["in_tests"]:
-        L.append("- %d more in test files, usually made-up values" % s["in_tests"])
     return L
 
 

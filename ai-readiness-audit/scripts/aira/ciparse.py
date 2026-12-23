@@ -74,14 +74,20 @@ def load_package_scripts(repo, files):
     return scripts
 
 
-def makefile_recipes(repo, fset):
-    out = {}
+def _makefile_rules(repo, fset):
     for mf in ("Makefile", "makefile", "GNUmakefile", "justfile", "Justfile"):
         if mf in fset:
             t = read_text(repo, mf) or ""
-            for m in re.finditer(r"(?m)^([A-Za-z0-9_./\-]+)\s*:[^=\n]*(?:\n((?:[ \t]+[^\n]*\n?)*))", t):
-                out[m.group(1)] = m.group(2) or ""
-    return out
+            for m in re.finditer(r"(?m)^([A-Za-z0-9_./\-]+)\s*:([^=\n]*)(?:\n((?:[ \t]+[^\n]*\n?)*))", t):
+                yield m.groups()
+
+
+def makefile_recipes(repo, fset):
+    return {target: body or "" for target, _, body in _makefile_rules(repo, fset)}
+
+
+def makefile_prerequisites(repo, fset):
+    return {target: needs.split("#")[0].split() for target, needs, _ in _makefile_rules(repo, fset)}
 
 
 def classify_allow_failure(repo, ci_files):

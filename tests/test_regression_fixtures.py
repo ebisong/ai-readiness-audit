@@ -96,6 +96,21 @@ class RegressionFixtures(unittest.TestCase):
         self.assertEqual(d["helper_version"], b["helper_version"])
         self.assertEqual(d["scores"]["fix_plan"], [])
 
+    def test_f7_to_f10_scores_and_grades(self):
+        capped = "Grade capped at D because there are no automated tests."
+        for name, expected in {
+            "f7-no-tests": (44, "D", None),
+            "f8-secrets-hotspot": (33, "F", None),
+            "f9-inline-tests": (44, "D", None),
+            "f10-no-tests-capped": (83, "D", capped),
+        }.items():
+            s = measure(name)["scores"]
+            self.assertEqual((s["overall_score_out_of_100"], s["grade"], s["grade_cap_reason"]), expected, name)
+
+    def test_f7_and_f9_differ_only_where_tests_exist(self):
+        self.assertEqual(area(measure("f7-no-tests"), "tests")["score"], 0)
+        self.assertEqual(area(measure("f9-inline-tests"), "tests")["score"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()

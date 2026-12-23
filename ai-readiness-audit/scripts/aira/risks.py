@@ -93,13 +93,13 @@ def measured_risks(d, areas):
     def add(area_key, check_id, text=None, evidence=None):
         out.append(_risk(by_key[area_key], check_id, text or RISKS[area_key], evidence or gap[check_id]))
 
-    if "tests.files" in gap:
+    if "tests.files" in gap and T["source_code_files"]:
         add("tests", "tests.files", NO_TESTS, "No test files were found next to %d source files." % T["source_code_files"])
     out.append(_secret_risk(d, files=False))
     if "gates.ci" in gap:
         add("gates", "gates.ci")
     elif "tests.ci" in gap and "tests.files" not in gap:
-        add("tests", "tests.ci", TESTS_NOT_RUN, "%d test files were found, but no CI file runs them." % T["test_files"])
+        add("tests", "tests.ci", TESTS_NOT_RUN, "%d files with tests were found, but no CI file runs them." % T["test_files"])
     elif "gates.ci_on_pr" in gap:
         add("gates", "gates.ci_on_pr")
     out.append(_secret_risk(d, files=True))
@@ -130,7 +130,8 @@ def missing_guard_risks(areas):
 
 
 def top_risks(d, areas, limit=3):
-    out, seen = [], set()
+    # With no source files there is nothing to test, so missing tests are not a risk.
+    out, seen = [], set() if d["tests"]["source_code_files"] else {"tests"}
     for r in measured_risks(d, areas) + missing_guard_risks(areas):
         # One risk per area, so three places never go to one problem.
         if r["area_key"] not in seen:

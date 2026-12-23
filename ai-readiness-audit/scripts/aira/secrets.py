@@ -59,10 +59,20 @@ DOC_EXT = {".md", ".mdx", ".rst", ".txt", ".adoc"}
 MAX_FINDINGS = 200
 
 
-ENV_LINE_RE = re.compile(r"(?m)^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*['\"]?([^\s'\"#]{8,})")
+ENV_LINE_RE = re.compile(r"(?m)^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*['\"]?([^\s'\"#]{8,})")
 
 
-PRIVATE_NAME_RE = re.compile(r"(?i)secret|passw|token|private|credential|api_?key|access_?key")
+PRIVATE_NAME_RE = re.compile(r"(?i)secret|passw|passphrase|(^|_)pass$|_pwd$|token|private|credential|api_?key|access_?key")
+
+
+URL_PASSWORD_RE = re.compile(r"://([^/\s:@]*):([^/\s@]+)@([^/\s:?]+)")
+
+
+TEXT_SECRET_FILE_RE = re.compile(r"(?i)(^|/)secrets?\.(ya?ml|json|toml)$")
+
+
+# The assignment a match sits in, such as VITE_MAPS_KEY = "...".
+ASSIGNED_NAME_RE = re.compile(r"([A-Za-z_]\w*)['\"]?\s*[:=]\s*['\"]?$")
 
 
 # These prefixes mark values that are shipped to the browser, so they are public by design.
@@ -72,18 +82,53 @@ PUBLIC_NAME_RE = re.compile(r"(?i)^(VITE|NEXT_PUBLIC|REACT_APP|EXPO_PUBLIC|NUXT_
 SAMPLE_PATH_RE = re.compile(r"(?i)(^|/|[._\-])(examples?|samples?|fixtures?|demo|testdata)([._\-]|/|$)")
 
 
+def _url_holds_password(value):
+    """A URL with a user and password for another machine. Local databases use made-up passwords."""
+    m = URL_PASSWORD_RE.search(value)
+    return bool(m) and m.group(1) != m.group(2) and "." in m.group(3) and not m.group(3).startswith("127.")
+
+
+def _holds_literal_value(text):
+    """Whether a YAML, JSON or TOML secret file has a value of its own, not only templates and placeholders."""
+    text = re.sub(r"(?s)\{\{.*?\}\}|\$\{[^}\n]*\}", "changeme", text)
+    parts = []
+    for doc in re.split(r"(?m)^---.*$", text):
+        if re.search(r"(?m)^kind:\s*['\"]?Secret['\"]?\s*$", doc):
+            # In a Kubernetes Secret only these two blocks hold values.
+            doc = "\n".join(re.findall(r"(?ms)^(?:data|stringData):(.*?)(?=^[A-Za-z]\w*:|\Z)", doc))
+        parts.append(doc)
+    for piece in re.split(r"[\n,{}]", "\n".join(parts)):
+        piece = re.sub(r"(^|\s)#.*$", "", piece).strip()
+        if re.match(r"^\[+[\w.\-]+\]+$", piece):
+            continue
+        value = re.sub(r"^(?:-\s+)?(?:\"[^\"]*\"|'[^']*'|[\w.\-/]+)\s*(?::(?=\s|$)|=)", "", piece).strip(" \t'\"[]|>-")
+        if value and value.lower() not in ("true", "false", "null", "~") and not PLACEHOLDER_RE.search(value):
+            return True
+    return False
+
+
 def _looks_private(path, text):
     """Whether a sensitive file seems to hold a private value. Only names and shapes are used, and no value is kept."""
     if SAMPLE_PATH_RE.search(path):
         return False
     if re.search(r"(?i)(^|/)\.env", path):
         return any(
-            PRIVATE_NAME_RE.search(name) and not PUBLIC_NAME_RE.search(name) and not PLACEHOLDER_RE.search(value)
+            (PRIVATE_NAME_RE.search(name) or _url_holds_password(value)) and not PUBLIC_NAME_RE.search(name) and not PLACEHOLDER_RE.search(value)
             for name, value in ENV_LINE_RE.findall(text or "")
         )
     if path.lower().endswith(".pem"):
         return "PRIVATE KEY" in (text or "")
+    if TEXT_SECRET_FILE_RE.search(path) and text is not None:
+        return _holds_literal_value(text)
     return True
+
+
+def _public_or_placeholder(kind, line, match):
+    if PLACEHOLDER_RE.search(match.group(0)):
+        return True
+    # Google keys are often made for the browser. The other formats are never public by design.
+    name = ASSIGNED_NAME_RE.search(line[: match.start()])
+    return kind == "Google API key" and bool(name and PUBLIC_NAME_RE.search(name.group(1)))
 
 
 def _finding(path, line, kind, private=True):
@@ -117,7 +162,7 @@ def scan_secrets(repo, files):
                     continue
                 if kind == "Private key block" and is_test(f) and "TEST" in ln.upper():
                     continue
-                findings.append(_finding(f, i, kind))
+                findings.append(_finding(f, i, kind, not _public_or_placeholder(kind, ln, m)))
                 break
     findings.sort(key=lambda h: (h["confidence"] != "likely", h["in_test_file"]))
     return findings[:MAX_FINDINGS]

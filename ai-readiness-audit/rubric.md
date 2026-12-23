@@ -18,7 +18,7 @@ The script `scripts/collect_stats.py` applies this rubric. It is documented here
 | Boundary policy recorded in ADRs | guidance | ADRs exist (1) [policy.adrs]; an ADR covers boundaries (1) [policy.boundary_adr]; ports, adapters, injection, direction or capabilities described (1) [policy.boundary_topics] |
 | Deterministic architecture enforcement | enforcement | boundary check exists, found by name or by tracing CI and hooks (1) [arch.check_exists]; runs in pull-request CI (1) [arch.in_ci]; runs in a local or agent gate (1) [arch.in_local_gate]; contract tests (1) [arch.contract_tests]. Schedule-only checks don't count as CI gates |
 | Proof the guard works | enforcement | tests of the checks (2) [proof.tests_of_checks]; planted-violation fixtures (1) [proof.planted_violations] |
-| Tests an agent can run and must pass | enforcement | test files (1) [tests.files]; one test command (1) [tests.command]; a CI command runs tests, traced through scripts (1) [tests.ci]; test-to-source line ratio at least 0.5 (1) [tests.ratio]. With no test files the area scores 0 |
+| Tests an agent can run and must pass | enforcement | test files, or source files with tests inside them (1) [tests.files]; one test command (1) [tests.command]; a CI command runs tests, traced through scripts (1) [tests.ci]; test-to-source line ratio at least 0.5 (1) [tests.ratio]. With no test files the area scores 0 |
 | Linters, formatters and strict type checks | enforcement | lint config (1) [static.lint]; formatter (1) [static.format]; CI runs lint (1) [static.lint_in_ci]; strict typing (1) [static.strict_types] |
 | Code hygiene guards (new in 4.0.0) | enforcement | a dead-code, unused-dependency, duplication or complexity tool is configured (1) [hygiene.tool]; one runs in a pull-request CI step that fails the build (1) [hygiene.in_pr_ci]; one runs in a git or agent hook (1) [hygiene.in_local_gate]; at least two of the four categories are gated (1) [hygiene.two_categories] |
 | Pre-commit hooks and CI gates | enforcement | CI config (1) [gates.ci]; CI on pull requests (1) [gates.ci_on_pr]; git or agent hooks (1) [gates.hooks]; no gate step allowed to fail (1) [gates.no_soft_fail] |
@@ -49,7 +49,7 @@ All 12 areas weigh the same. Code hygiene guards was added as its own area rathe
 
 ## Possible committed secrets
 
-Listed in both reports by path and line, never by value, and not scored. "Likely" means a known key format or a private-looking file in product code. Matches in docs, samples and tests, loose matches, placeholders and settings meant for the browser are "worth a look". A clean scan is not proof there are no secrets.
+Listed in both reports by path and line, never by value, and not scored. "Likely" means a known key format or a private-looking file in product code. Matches in docs, samples and tests, loose matches, placeholders, local database passwords, secret files that hold only templates, and settings meant for the browser are "worth a look". A clean scan is not proof there are no secrets.
 
 ## Generated files
 

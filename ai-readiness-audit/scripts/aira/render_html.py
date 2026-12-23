@@ -129,8 +129,6 @@ def secrets_section(s):
     rows = ["<li><b>%s</b>: <code>%s</code> (%s)</li>" % ("Likely" if r["likely"] else "Worth a look", e(r["where"]), e(r["kind"])) for r in s["rows"]]
     if s["hidden"]:
         rows.append("<li>and %d more in the JSON</li>" % s["hidden"])
-    if s["in_tests"]:
-        rows.append("<li>%d more in test files, usually made-up values</li>" % s["in_tests"])
     return '<section><h2>Possible committed secrets</h2><p class="sub">%s</p><ul>%s</ul></section>' % (e(s["note"]), "".join(rows))
 
 
