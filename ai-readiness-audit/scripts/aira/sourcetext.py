@@ -1,6 +1,7 @@
 """ai-readiness-audit helper: tell code from comments and strings, and find the commands that code runs."""
 
 import re
+import shlex
 
 from .common import ext
 
@@ -85,6 +86,15 @@ def _sources(names, code):
     return names
 
 
+def _command_text(values):
+    """Shell text for a call's strings, given as (string, whether it is one argument of a list)."""
+    listed = [value for value, is_argument in values if is_argument]
+    if listed and len(listed) == len(values) and re.search(r"\s", listed[0]):
+        # No program has a space in its name, so this is a list of whole commands.
+        return "\n".join(listed)
+    return " ".join(shlex.quote(value) if is_argument else value for value, is_argument in values)
+
+
 def executed_commands(path, text):
     """Shell commands a program runs: the strings inside calls such as subprocess.run(...) and execSync(...).
 
@@ -104,7 +114,8 @@ def executed_commands(path, text):
             commands.append(_string_value(token))
         elif kind == "string":
             for frame in calls[-1:] + (frames[-1:] if frames and frames[-1][0] == "[" else []):
-                frame[1].append(_string_value(token))
+                # system("a", "b") passes separate arguments too. A later part of "a" + "b" is still shell text.
+                frame[1].append((_string_value(token), frames[-1][0] == "[" or text[max(0, m.start() - 80) : m.start()].rstrip().endswith(",")))
         elif kind == "call":
             frames.append(("call", [], ""))
             calls.append(frames[-1])
@@ -117,9 +128,9 @@ def executed_commands(path, text):
             opened, values, _ = frames.pop()
             if opened == "call":
                 calls.pop()
-                commands.append(" ".join(values))
+                commands.append(_command_text(values))
             elif opened == "[" and len(values) > 1:
-                lists.append((" ".join(values), owners))
+                lists.append((_command_text(values), owners))
     if TEST_API_RE.search(code_only(path, text)):
         commands.append("pytest")
     names = _sources(executed, code_only(path, text)) if lists and executed else set()

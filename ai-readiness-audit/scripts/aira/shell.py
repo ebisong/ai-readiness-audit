@@ -20,7 +20,8 @@ def split_commands(text):
     # A CI expression such as ${{ matrix.command }} is one word to the shell.
     text = EXPRESSION_RE.sub(lambda m: re.sub(r"[^\w.\-]", "", m.group(1)), text)
     text = re.sub(r"\\\r?\n", " ", text)
-    commands, words, word, heredocs = [], [], None, []
+    # A word is kept as pieces and joined once, so a very long one stays fast.
+    commands, words, word, heredocs = [], [], [], []
     i, n = 0, len(text)
     while i < n:
         c = text[i]
@@ -30,10 +31,10 @@ def split_commands(text):
                 end += 2 if c == '"' and text[end] == "\\" else 1
             if end < n:
                 inner = text[i + 1 : end]
-                word = (word or "") + (re.sub(r'\\(["\\$`])', r"\1", inner) if c == '"' else inner)
+                word.append(re.sub(r'\\(["\\$`])', r"\1", inner) if c == '"' else inner)
                 i = end + 1
                 continue
-        if c == "#" and word is None:
+        if c == "#" and not word:
             while i < n and text[i] != "\n":
                 i += 1
             continue
@@ -44,9 +45,9 @@ def split_commands(text):
             i = m.end() if m else i + 3
             continue
         if c.isspace() or c in SEPARATORS:
-            if word is not None:
-                words.append(word)
-                word = None
+            if word:
+                words.append("".join(word))
+                word = []
             if c in SEPARATORS and words:
                 commands.append(words[:MAX_WORDS])
                 words = []
@@ -56,11 +57,11 @@ def split_commands(text):
                 heredocs = []
                 continue
         elif c == "\\" and i + 1 < n:
-            word = (word or "") + text[i + 1]
+            word.append(text[i + 1])
             i += 1
         else:
-            word = (word or "") + c
+            word.append(c)
         i += 1
-    if word is not None:
-        words.append(word)
+    if word:
+        words.append("".join(word))
     return commands + [words[:MAX_WORDS]] if words else commands

@@ -4,7 +4,7 @@ import os
 import re
 
 from .cicommands import ci_commands
-from .ciparse import makefile_prerequisites, makefile_recipes
+from .ciparse import makefile_default, makefile_prerequisites, makefile_recipes
 from .common import read_text
 from .packages import Packages
 from .shell import split_commands
@@ -25,6 +25,7 @@ from .testcommands import (
     is_install,
     program_name,
     program_words,
+    runs_no_tests,
     starts_test_runner,
 )
 
@@ -39,7 +40,7 @@ class _Tracer:
 
     def __init__(self, repo, files, fset, context):
         self.repo, self.files, self.fset = repo, files, fset
-        self.packages, self.recipes, self.prerequisites = context
+        self.packages, self.recipes, self.prerequisites, self.default_target = context
         self.folders = {""}
         for f in files:
             folder = os.path.dirname(f)
@@ -82,13 +83,13 @@ class _Tracer:
         if self._command_runs_tests(words):
             return True
         program = program_words(words)
-        if not program or program[0] in OTHER_COMMANDS | PACKAGE_MANAGERS | MAKE or is_install(program):
+        if not program or program[0] in OTHER_COMMANDS | PACKAGE_MANAGERS | MAKE or is_install(program) or runs_no_tests(program):
             return False
         path, code = self._inline_code(program)
         if code is not None:
             return not only_prints(path, code)
         files = [f for w in self._file_words(program) for f in self._find(w)]
-        return any(self._visit(("named", f)) and self._named_file_runs(f) for f in files) if files else True
+        return any(self._visit(("named", f)) and self._nested(self._named_file_runs, f) for f in files) if files else True
 
     def _inline_code(self, words):
         """The code in node -e "..." or python -c "...", with a file name that gives its language."""
@@ -123,11 +124,11 @@ class _Tracer:
 
     def _check_command(self, words):
         words = program_words(words)
-        if not words or words[0] in OTHER_COMMANDS or is_install(words):
+        if not words or words[0] in OTHER_COMMANDS or is_install(words) or runs_no_tests(words):
             return False
         name, rest = program_name(words), words[1:]
         # bash -c "...", also as -lc or -ceu
-        flag = next((i for i, w in enumerate(rest[:-1]) if re.match(r"^-[a-z]*c[a-z]*$", w)), None) if name in SHELLS else None
+        flag = next((i for i, w in enumerate(rest[:-1]) if re.match(r"^-[abd-z]*c[a-z]*$", w)), None) if name in SHELLS else None
         if flag is not None:
             return self.runs_tests(rest[flag + 1])
         if name == "concurrently":
@@ -149,7 +150,10 @@ class _Tracer:
         if name in PACKAGE_MANAGERS:
             return self._package_script(name, rest)
         if name in MAKE:
-            targets = [w for i, w in enumerate(rest) if not w.startswith("-") and "=" not in w and rest[i - 1 : i] != ["-C"]]
+            targets = [w for i, w in enumerate(rest) if not w.startswith("-") and "=" not in w and rest[i - 1 : i] not in (["-C"], ["-j"])]
+            if not targets:
+                # Only the Makefile at the top is read, so the default of another folder is unknown.
+                return self.cwd == "" and "-C" not in rest and self._make_target(self.default_target)
             return any(TEST_NAME_RE.search(w) if "-C" in rest else self._make_target(w) for w in targets)
         if name in TASK_RUNNERS and any(TEST_NAME_RE.search(w) for w in rest):
             return True
@@ -254,7 +258,7 @@ def _github_action_runs_tests(tracer, repo, fset, text):
 
 
 def ci_files_running_tests(repo, files, fset, ci_files):
-    context = (Packages(repo, files), makefile_recipes(repo, fset), makefile_prerequisites(repo, fset))
+    context = (Packages(repo, files), makefile_recipes(repo, fset), makefile_prerequisites(repo, fset), makefile_default(repo, fset))
     out = []
     for f in ci_files:
         text = read_text(repo, f) or ""
