@@ -1,0 +1,36 @@
+# Timing of the 30 merged pull requests with the latest activity, for collect_stats.py --pr-history.
+# Read-only. Asks for times, sizes and check results. No code, titles, comments, file paths, people's names or emails.
+# GitHub's opaque account id, and the login of an app, only tell an author apart from a reviewer. Neither is kept.
+query($owner: String!, $repo: String!, $count: Int = 30) {
+  repository(owner: $owner, name: $repo) {
+    pullRequests(states: MERGED, first: $count, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      nodes {
+        number
+        createdAt
+        mergedAt
+        additions
+        deletions
+        changedFiles
+        author { __typename ... on User { id } ... on Bot { login } }
+        drafts: timelineItems(itemTypes: [READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT], first: 20) {
+          pageInfo { hasNextPage }
+          nodes { __typename ... on ReadyForReviewEvent { createdAt } ... on ConvertToDraftEvent { createdAt } }
+        }
+        commits(last: 50) {
+          pageInfo { hasPreviousPage }
+          nodes { commit { committedDate parents { totalCount } } }
+        }
+        reviews(last: 30) {
+          pageInfo { hasPreviousPage }
+          nodes { submittedAt author { __typename ... on User { id } ... on Bot { login } } }
+        }
+        final: commits(last: 1) {
+          nodes { commit { statusCheckRollup { contexts(first: 40) {
+            pageInfo { hasNextPage }
+            nodes { __typename ... on CheckRun { startedAt completedAt conclusion } }
+          } } } }
+        }
+      }
+    }
+  }
+}

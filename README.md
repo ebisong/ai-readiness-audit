@@ -4,7 +4,7 @@
 
 <br>
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-5980e6.svg)](LICENSE) [![Version 4.1.0](https://img.shields.io/badge/version-4.1.0-13243b.svg)](ai-readiness-audit/SKILL.md) [![Self-audit 94/100 A](https://img.shields.io/badge/self--audit-94%2F100%20A-5980e6.svg)](#we-run-it-on-ourselves) [![CI](https://github.com/ebisong/ai-readiness-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/ebisong/ai-readiness-audit/actions/workflows/ci.yml) [![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill-13243b.svg)](https://code.claude.com/docs/en/skills) [![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-13243b.svg)](ai-readiness-audit/scripts/collect_stats.py)
+[![License: MIT](https://img.shields.io/badge/license-MIT-5980e6.svg)](LICENSE) [![Version 4.2.0](https://img.shields.io/badge/version-4.2.0-13243b.svg)](ai-readiness-audit/SKILL.md) [![Self-audit 94/100 A](https://img.shields.io/badge/self--audit-94%2F100%20A-5980e6.svg)](#we-run-it-on-ourselves) [![CI](https://github.com/ebisong/ai-readiness-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/ebisong/ai-readiness-audit/actions/workflows/ci.yml) [![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill-13243b.svg)](https://code.claude.com/docs/en/skills) [![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-13243b.svg)](ai-readiness-audit/scripts/collect_stats.py)
 
 **Using AI every day, yet shipping hasn't sped up? This free repo check (runs as a Claude Code skill) pinpoints where missing tests, review gates, and CI checks are slowing AI-assisted work down.**
 
@@ -45,6 +45,20 @@ Run it yourself in about 10 minutes. Then work through the **fix plan**: every f
 
 ## What it checks
 
+### What is slowing you down
+
+Code can get written in minutes and still take a week to ship. If you say yes, the audit asks GitHub for the times and sizes of up to 30 recent merged pull requests, then shows where they sat. You get the biggest hold-up and one fix to start with.
+
+| Where the time goes | The fix you get |
+| --- | --- |
+| Waiting for a person to review | Turn the mechanical review comments into checks, so people review what needs judgment |
+| Code changing after the pull request opened | One fast command agents run before they open it |
+| The same, and small changes touch many files | Give the most tangled part one way in, with a check that enforces it |
+| Waiting for automatic checks | Run only the tests a change affects, and the full set after merge |
+| Finished, waiting for someone to merge | Merge automatically once the required checks pass |
+
+It reads no code, titles, comments or people's names, and it never changes your score. It can't see the time before a pull request opens. It needs a GitHub repo with at least 10 merged pull requests and the [GitHub CLI](https://cli.github.com).
+
 ### Three headline questions
 
 Each is answered **yes**, **partial**, **not tested** or **no**, with the evidence behind the answer.
@@ -82,7 +96,7 @@ Generated files and build output are excluded from file-size and commit-size sta
 
 ## How it compares
 
-Measured with helper 4.1.0. Re-run them yourself with `python3 tools/update_benchmarks.py`.
+Measured with helper 4.2.0. Re-run them yourself with `python3 tools/update_benchmarks.py`.
 
 | Repository | Score | Enforcement | Notes |
 | --- | --- | --- | --- |
@@ -109,7 +123,7 @@ Or download `ai-readiness-audit.zip` from the [latest release](https://github.co
 
 The skill writes `ai-readiness-report.html` and `ai-readiness-report.md` in the repository root and opens the HTML report. To install it for one project only, copy the folder into `<repo>/.claude/skills/` instead. To use it in the Claude app, see [INSTALL.md](INSTALL.md).
 
-> **Runs entirely on your machine. No code leaves it.** The audit only reads files and git history. It never edits, commits or pushes your code, never installs packages, never runs your application, and never sends data anywhere. The only files it writes are the two reports.
+> **Runs entirely on your machine. No code leaves it.** The audit only reads files and git history. It never edits, commits or pushes your code, never installs packages, and never runs your application. It leaves your machine for one thing only, and only if you say yes: asking GitHub for the times and sizes of up to 30 recent merged pull requests. The only files it writes are the two reports.
 
 ## How it works
 
@@ -128,6 +142,7 @@ flowchart LR
 ## What you get
 
 - **One-page summary** for leadership: score, enforcement score, three headline answers in red, amber or green, the top 3 risks and what each means for shipping speed and breakage.
+- **What is slowing you down**, if you allow the pull request timing: where changes wait and the one fix to start with.
 - **Scores by area** for all 12 areas.
 - **Fix plan** with a ready-to-paste fix for every failed check, grouped into weeks.
 - **Comparison** with express, hono and the well-guarded fixture.

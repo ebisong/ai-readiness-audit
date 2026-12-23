@@ -22,6 +22,7 @@ LAYERS = {
     "measure": {
         "common",
         "gitstats",
+        "flow",
         "secrets",
         "generated",
         "workflows",
@@ -49,13 +50,15 @@ LAYERS = {
         "score_method",
         "fixes",
         "risks",
+        "hold_up",
         "fix_snippets",
         "fix_library_gates",
         "fix_library_arch",
         "fix_library_env",
         "fix_library_guidance",
+        "fix_library_flow",
     },
-    "report": {"report_model", "render_html", "render_css", "render_md"},
+    "report": {"report_model", "render_html", "render_css", "render_md", "render_flow"},
     "entry": {"main", "__init__"},
 }
 # A layer may import from itself and the layers listed here. The report layer works only from the JSON.

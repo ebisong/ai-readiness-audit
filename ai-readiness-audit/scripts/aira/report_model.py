@@ -101,6 +101,14 @@ def secrets_view(d, limit=20):
     }
 
 
+def not_measured_list(d):
+    items = set(n for a in d["scores"]["areas"] for n in a.get("not_measured", []) if n)
+    flow = d.get("flow") or {}
+    if flow.get("status") == "not measured":
+        items.add("Where pull request time goes: %s." % flow["reason"])
+    return sorted(items)
+
+
 def build_model(d, explanations=None, benchmarks=None, note=None):
     s = d["scores"]
     ex = explanations or {}
@@ -148,10 +156,11 @@ def build_model(d, explanations=None, benchmarks=None, note=None):
         "risks": s.get("top_risks", []),
         "areas": areas,
         "secrets": secrets_view(d),
+        "flow": d.get("flow"),
         "plan": plan,
         "first": first,
         "weeks": [(w, items) for w, items in weeks if items],
-        "not_measured": sorted(set(n for a in s["areas"] for n in a.get("not_measured", []) if n)),
+        "not_measured": not_measured_list(d),
         "benchmarks": bench,
         "benchmark_note": (benchmarks or {}).get("note", ""),
         "summary_note": ex.get("summary"),

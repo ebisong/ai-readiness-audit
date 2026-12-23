@@ -2,6 +2,8 @@
 
 import re
 
+from .render_flow import flow_md
+
 ICON = {"green": "GREEN", "amber": "AMBER", "red": "RED"}
 
 
@@ -73,6 +75,7 @@ def render_md(m):
         L.append("No area scored below 3.")
     L += ["", "### Do these first", ""]
     L += ["%d. %s (%s)" % (i, plain(p["title"]), p["area"]) for i, p in enumerate(m["first"], 1)] or ["Nothing urgent: keep the current checks passing."]
+    L += flow_md(m["flow"], fence)
     L += ["", "## Scores by area", "", "| Area | What it covers | Type | Score |", "| --- | --- | --- | --- |"]
     for a in m["areas"]:
         L.append("| %s | %s | %s | %s/%s |" % (a["name"], a["plain"], a.get("kind", ""), "n/a" if a["score"] is None else a["score"], a["max"]))
