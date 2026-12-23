@@ -3,15 +3,15 @@
 import re
 
 EXPRESSION_RE = re.compile(r"\$\{\{((?:(?!\$\{\{).)*?)\}\}", re.S)
-HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_]\w*)\1")
+HEREDOC_RE = re.compile(r"<<(-?)[ \t]*(['\"]?)([A-Za-z_]\w*)\2")
 # No command a person wrote has more words. The limit keeps later checks fast on hostile input.
 MAX_WORDS = 500
 SEPARATORS = "\n;|&()"
 
 
-def _after_heredoc(text, i, end):
+def _after_heredoc(text, i, tabs, end):
     """The index after a here-document body that starts at i. Like a shell, an unclosed one runs to the end."""
-    m = re.compile(r"^[ \t]*%s[ \t]*$" % re.escape(end), re.M).search(text, i)
+    m = re.compile(r"^%s%s$" % ("\t*" if tabs else "", re.escape(end)), re.M).search(text, i)
     return m.end() if m else len(text)
 
 
@@ -40,7 +40,7 @@ def split_commands(text):
         if text.startswith("<<", i):
             m = None if text.startswith("<<<", i) else HEREDOC_RE.match(text, i)
             if m:
-                heredocs.append(m.group(2))
+                heredocs.append((m.group(1), m.group(3)))
             i = m.end() if m else i + 3
             continue
         if c.isspace() or c in SEPARATORS:
@@ -51,8 +51,8 @@ def split_commands(text):
                 commands.append(words[:MAX_WORDS])
                 words = []
             if c == "\n" and heredocs:
-                for end in heredocs:
-                    i = _after_heredoc(text, i + 1, end)
+                for tabs, end in heredocs:
+                    i = _after_heredoc(text, i + 1, tabs, end)
                 heredocs = []
                 continue
         elif c == "\\" and i + 1 < n:

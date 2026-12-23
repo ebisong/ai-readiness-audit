@@ -1,0 +1,60 @@
+"""The audit reads other people's repositories, so no file may hang it or stop it."""
+
+import multiprocessing
+import os
+import tempfile
+import unittest
+
+from aira.ciparse import parse_ci_gates
+from aira.secrets import _looks_private
+
+from tests.test_ci_tests_detection import CI, STEP, runs_tests, step
+
+SOFT = "jobs:\n  a:\n    steps:\n      - name: x\n        continue-on-error: true\n        run: %s\n"
+HOSTILE = {
+    "many flags": (CI, STEP % ("          go " + "-a " * 200)),
+    "nested containers": (CI, STEP % ("          docker run " + "sh " * 200)),
+    "nested wrappers": (CI, STEP % ("          x " + "-- x " * 3000)),
+    "open expressions": (CI, STEP % ("          " + "${{" * 100000)),
+    "blank lines after sh": ("Jenkinsfile", "sh" + "\n" * 200000),
+    "one very long command": (CI, STEP % ("          " + "go -a " * 150000)),
+    "many prefixes": (CI, STEP % ("          " + "sudo " * 190000)),
+    "many scripts": (CI, STEP % ("          " + "./a.sh;" * 100000)),
+    "many Cypress steps": (CI, "runTests: false\n" + "uses: cypress-io/github-action\n" * 20000),
+    "open templates": ("secrets.yaml", "a: " + "${" * 400000),
+    "open expressions in a cache command": (CI, SOFT % ("gh cache delete " + "${{" * 60000)),
+    "escaped quotes": ("Jenkinsfile", 'sh "\\" ' * 50000),
+}
+
+
+def _measure_hostile(name):
+    path, text = HOSTILE[name]
+    runs_tests(text, path)
+    _looks_private(path, text)
+    with tempfile.TemporaryDirectory() as repo:
+        os.makedirs(os.path.join(repo, ".github", "workflows"))
+        with open(os.path.join(repo, CI), "w") as fh:
+            fh.write(text)
+        parse_ci_gates(repo, [CI])
+    runs_tests(STEP % "          python a.py", files={"a.py": '\\"' * 100000})
+
+
+class HostileInput(unittest.TestCase):
+    def test_a_strange_ci_file_cannot_hang_or_stop_the_audit(self):
+        for name in HOSTILE:
+            p = multiprocessing.Process(target=_measure_hostile, args=(name,))
+            p.start()
+            p.join(10)
+            hung = p.is_alive()
+            p.kill()
+            p.join()
+            self.assertFalse(hung, name + " took over 10 seconds")
+            self.assertEqual(p.exitcode, 0, name)
+
+    def test_a_long_chain_of_make_targets_ends(self):
+        rules = "".join("t%d: t%d\n" % (i, i + 1) for i in range(3000))
+        self.assertFalse(step("make t0", {"Makefile": rules}))
+
+
+if __name__ == "__main__":
+    unittest.main()

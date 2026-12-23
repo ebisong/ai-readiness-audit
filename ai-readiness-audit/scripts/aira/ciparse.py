@@ -83,11 +83,18 @@ def _makefile_rules(repo, fset):
 
 
 def makefile_recipes(repo, fset):
-    return {target: body or "" for target, _, body in _makefile_rules(repo, fset)}
+    out = {}
+    for target, _, body in _makefile_rules(repo, fset):
+        out[target] = body or out.get(target, "")
+    return out
 
 
 def makefile_prerequisites(repo, fset):
-    return {target: needs.split("#")[0].split() for target, needs, _ in _makefile_rules(repo, fset)}
+    # Make combines the prerequisites of every rule for the same target.
+    out = {}
+    for target, needs, _ in _makefile_rules(repo, fset):
+        out.setdefault(target, []).extend(needs.split("#")[0].split())
+    return out
 
 
 def classify_allow_failure(repo, ci_files):

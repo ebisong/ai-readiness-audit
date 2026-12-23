@@ -36,7 +36,7 @@ def code_only(path, text):
 
 def only_prints(path, text):
     """True when a program does nothing but import, print and exit."""
-    return all(INERT_LINE_RE.match(line) for line in code_only(path, text).splitlines())
+    return all(INERT_LINE_RE.match(part) for part in re.split(r"[\n;]", code_only(path, text)))
 
 
 def _string_value(token):

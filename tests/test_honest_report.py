@@ -72,6 +72,10 @@ class InlineTests(unittest.TestCase):
         self.assertEqual(inline_test_lines("a.ts", "const x = `\n%s`;\n" % vitest), 0)
         self.assertEqual(inline_test_lines("a.ts", vitest), 3)
 
+    def test_a_test_only_block_without_a_test_does_not_count(self):
+        self.assertEqual(inline_test_lines("a.rs", "#[cfg(test)]\nmod helpers {\n    pub fn a() {}\n}\n"), 0)
+        self.assertEqual(inline_test_lines("a.ts", "if (import.meta.vitest) {\n}\n"), 0)
+
 
 class StartingTheApp(unittest.TestCase):
     def test_setup_files_never_answer_yes(self):
@@ -115,9 +119,9 @@ class Secrets(unittest.TestCase):
         self.assertEqual(self.hits["local/.env"]["confidence"], "review")
 
     def test_secret_files_that_only_hold_templates_are_not_called_likely(self):
-        for path in ("chart/templates/secret.yaml", "config/secrets.toml"):
+        for path in ("chart/templates/secret.yaml", "config/secrets.toml", "deploy/secrets.yaml", "config/secret.json"):
             self.assertEqual(self.hits[path]["confidence"], "review", path)
-        for path in ("k8s/secret.yaml", "config/secrets.json"):
+        for path in ("k8s/secret.yaml", "config/secrets.json", "compact/secrets.json"):
             self.assertEqual(self.hits[path]["confidence"], "likely", path)
 
     def test_browser_keys_and_documented_examples_are_not_called_likely(self):

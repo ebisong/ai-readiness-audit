@@ -1,13 +1,10 @@
 """Which CI files run tests: decided from the commands they run, never from names, comments or printed text."""
 
-import multiprocessing
 import os
 import tempfile
 import unittest
 
-from aira.ciparse import parse_ci_gates
 from aira.citests import ci_files_running_tests
-from aira.secrets import _looks_private
 
 STEP = "on: push\njobs:\n  a:\n    runs-on: x\n    steps:\n      - run: |\n%s\n"
 CI = ".github/workflows/ci.yml"
@@ -76,6 +73,20 @@ class Commands(unittest.TestCase):
             "# see <<EOF\npytest",
             "cat <<'EOF' > a\necho hi\nEOF\npytest",
             'grep x <<< "$Y"\npytest',
+            "cat <<-EOF\n\thi\n\tEOF\npytest",
+            "cat <<EOF\n EOF\nEOF\npytest",
+            "timeout 60 pytest -q",
+            "npx --package jest-cli jest",
+            "uv run --extra dev pytest",
+            ".venv/bin/python3.12 -m pytest",
+            "python manage.py test",
+            "php -d memory_limit=-1 vendor/bin/phpunit",
+            "bundle exec rspec",
+            "cargo nextest run",
+            "yarn jest",
+            "nyc --silent mocha",
+            "$PY -m pytest",
+            "npx start-server-and-test start http://localhost:3000 'npm test'",
         ):
             self.assertTrue(step(cmd), cmd)
 
@@ -98,6 +109,10 @@ class Commands(unittest.TestCase):
             "./gradlew assemble -x test",
             "mvn package -DskipTests",
             "cat <<EOF > notes.txt\nnpm test\nEOF",
+            "cat <<EOF\n EOF\nnpm test\nEOF",
+            "codecov --flag pytest",
+            "npm run build jest",
+            "mytool pytest",
         ):
             self.assertFalse(step(cmd), cmd)
 
@@ -132,6 +147,16 @@ class Scripts(unittest.TestCase):
         self.assertTrue(step("npm test", dict(scripts, **{"ci/check.js": 'const { ok } = require("assert");\nok(run() === 1);\n'})))
         self.assertFalse(step("node scripts/test.js", {"scripts/test.js": prints}))
 
+    def test_a_tool_name_passed_to_a_script_is_not_a_test_run(self):
+        self.assertFalse(step("python ci/check.py pytest", {"ci/check.py": 'print("done")\n'}))
+        self.assertFalse(step("bash ci/check.sh pytest", {"ci/check.sh": "ruff check .\n"}))
+
+    def test_a_test_script_that_only_prints_or_lints_does_not_count(self):
+        self.assertFalse(step("npm test", package(test="node -e \\\"console.log('hello')\\\"")))
+        self.assertFalse(step("npm test", package(test="python -c 'print(1); exit(1)'")))
+        self.assertTrue(step("npm test", package(test='node -e \\"console.log(1); check()\\"')))
+        self.assertFalse(step("npm test", dict(package(test="bash ci/lint.sh"), **{"ci/lint.sh": "ruff check .\n"})))
+
     def test_the_selected_package_decides(self):
         files = {
             "package.json": '{"scripts": {"test": "vitest run"}}',
@@ -159,6 +184,10 @@ class Scripts(unittest.TestCase):
         self.assertTrue(step("make ci", {"Makefile": "ci: lint unit\nlint:\n\truff .\nunit:\n\t@$(GO) test ./...\n"}))
         self.assertFalse(step("make test", {"Makefile": "test:\n\t@echo none yet\n"}))
 
+    def test_repeated_make_rules_are_combined(self):
+        self.assertTrue(step("make ci", {"Makefile": "ci: unit\nci: lint\nunit:\n\tpytest\nlint:\n\truff check .\n"}))
+        self.assertTrue(step("make ci", {"Makefile": "ci:\n\tpytest\nci: lint\nlint:\n\truff check .\n"}))
+
     def test_repository_files_are_followed(self):
         self.assertTrue(step("./ci/check.sh", {"ci/check.sh": "#!/bin/sh\nset -e\npytest -q\n"}))
         self.assertFalse(step("./ci/check.sh", {"ci/check.sh": "# pytest\nruff .\n"}))
@@ -183,52 +212,6 @@ class Scripts(unittest.TestCase):
         self.assertTrue(runs_tests(STEP.split("      - run")[0] + "      - uses: ./.github/actions/check\n", files=action))
 
 
-SOFT = "jobs:\n  a:\n    steps:\n      - name: x\n        continue-on-error: true\n        run: %s\n"
-HOSTILE = {
-    "many flags": (CI, STEP % ("          go " + "-a " * 200)),
-    "nested containers": (CI, STEP % ("          docker run " + "sh " * 200)),
-    "nested wrappers": (CI, STEP % ("          x " + "-- x " * 3000)),
-    "open expressions": (CI, STEP % ("          " + "${{" * 100000)),
-    "blank lines after sh": ("Jenkinsfile", "sh" + "\n" * 200000),
-    "one very long command": (CI, STEP % ("          " + "go -a " * 150000)),
-    "many prefixes": (CI, STEP % ("          " + "sudo " * 190000)),
-    "many scripts": (CI, STEP % ("          " + "./a.sh;" * 100000)),
-    "many Cypress steps": (CI, "runTests: false\n" + "uses: cypress-io/github-action\n" * 20000),
-    "open templates": ("secrets.yaml", "a: " + "${" * 400000),
-    "open expressions in a cache command": (CI, SOFT % ("gh cache delete " + "${{" * 60000)),
-    "escaped quotes": ("Jenkinsfile", 'sh "\\" ' * 50000),
-}
-
-
-def _measure_hostile(name):
-    path, text = HOSTILE[name]
-    runs_tests(text, path)
-    _looks_private(path, text)
-    with tempfile.TemporaryDirectory() as repo:
-        os.makedirs(os.path.join(repo, ".github", "workflows"))
-        with open(os.path.join(repo, CI), "w") as fh:
-            fh.write(text)
-        parse_ci_gates(repo, [CI])
-    runs_tests(STEP % "          python a.py", files={"a.py": '\\"' * 100000})
-
-
-class HostileInput(unittest.TestCase):
-    def test_a_strange_ci_file_cannot_hang_or_stop_the_audit(self):
-        for name in HOSTILE:
-            p = multiprocessing.Process(target=_measure_hostile, args=(name,))
-            p.start()
-            p.join(10)
-            hung = p.is_alive()
-            p.kill()
-            p.join()
-            self.assertFalse(hung, name + " took over 10 seconds")
-            self.assertEqual(p.exitcode, 0, name)
-
-    def test_a_long_chain_of_make_targets_ends(self):
-        rules = "".join("t%d: t%d\n" % (i, i + 1) for i in range(3000))
-        self.assertFalse(step("make t0", {"Makefile": rules}))
-
-
 class CiFormats(unittest.TestCase):
     def test_a_called_workflow_does_not_count_for_its_caller(self):
         called = {".github/workflows/unit.yml": STEP % "          npm test"}
@@ -239,6 +222,13 @@ class CiFormats(unittest.TestCase):
         self.assertTrue(runs_tests(base))
         self.assertFalse(runs_tests(base + "        with:\n          runTests: false\n"))
         self.assertTrue(runs_tests(base + "        with:\n          runTests: false\n      - uses: cypress-io/github-action@v6\n"))
+
+    def test_settings_that_look_like_commands_do_not_count(self):
+        self.assertFalse(runs_tests("env:\n  command: npm test\n  run: npm test\n" + STEP % "          echo done"))
+        base = STEP.split("      - run")[0]
+        self.assertFalse(runs_tests(base + "      - run: echo done\n        env:\n          command: npm test\n"))
+        self.assertTrue(runs_tests(base + "      - uses: nick-fields/retry@v3\n        with:\n          command: npm test\n"))
+        self.assertFalse(runs_tests("unit:\n  variables:\n    script: npm test\n  script:\n    - echo\n", ".gitlab-ci.yml"))
 
     def test_a_comment_after_a_quoted_command(self):
         for line in ('"npm test" # the suite', "'npm test'  # it's the suite", '"npm test"'):

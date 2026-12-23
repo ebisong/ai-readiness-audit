@@ -32,6 +32,7 @@ LAYERS = {
         "shell",
         "sourcetext",
         "packages",
+        "testcommands",
         "inlinetests",
         "agent_hooks",
         "signals",

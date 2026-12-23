@@ -1,12 +1,15 @@
 """ai-readiness-audit helper: the commands a CI file runs, without its job names, labels and comments."""
 
 import re
+import textwrap
 
 # The keys that hold commands in GitHub, GitLab, CircleCI, Azure, Bitbucket, Travis, Buildkite and AppVeyor files.
 COMMAND_KEYS = (
     "run|command|commands|script|before_script|after_script|after_success|bash|pwsh|powershell|test_script|build_script|before_test|after_test|customCommand"
 )
 GITHUB_KEYS = "run|command"
+# Mappings that hold settings, so a key inside them is never a command.
+SETTINGS = {"env", "environment", "variables", "labels", "outputs", "matrix"}
 ITEM_KEY_RE = re.compile(r"^(?:cmd|ps|sh|pwsh|bash|command)\s*:\s+")
 # Longer lines are generated or hostile, not commands a person wrote.
 MAX_LINE = 2000
@@ -46,13 +49,24 @@ def _scalar(value, lines, i, column):
     """A YAML value that starts on line i: inline, a flow list, or a block. A nested mapping has no value of its own."""
     nested, _ = _nested(lines, i, column)
     if BLOCK_RE.match(value):
-        return [(" " if value[0] == ">" else "\n").join(ln.strip() for ln in nested)]
+        if value[0] == ">":
+            return [" ".join(ln.strip() for ln in nested)]
+        return [textwrap.dedent("\n".join(nested))]
     if value.startswith("["):
         flow = " ".join([value] + [ln.strip() for ln in nested])
         return [a or b or c for a, b, c in re.findall(r"\"((?:[^\"\\]|\\.)*)\"|'([^']*)'|([^\[\],'\"\s][^\[\],]*)", flow)]
     if value and value[0] not in "#&*{!":
         return [_unquote(" ".join([value] + [ln.strip() for ln in nested]))]
     return []
+
+
+def _parent_key(lines, i, column):
+    """The key of the mapping that holds the key on line i."""
+    for j in range(i - 1, max(-1, i - MAX_STEP_LINES), -1):
+        m = re.match(r"^(\s*(?:-\s+)?)([\w\-]+)\s*:", lines[j])
+        if m and len(m.group(1)) < column:
+            return m.group(2)
+    return ""
 
 
 def _step_folder(lines, i, column):
@@ -75,7 +89,7 @@ def _step_folder(lines, i, column):
 
 
 def yaml_values(text, keys):
-    """Values of the given keys anywhere in a YAML file, as (key, [items], folder) in file order."""
+    """Values of the given keys anywhere in a YAML file, as (key, [items], folder, parent key) in file order."""
     # The folder is the step's own working directory, or "" when it sets none.
     key_re = re.compile(r"^(\s*(?:-\s+)?)(['\"]?)(%s)\2\s*:(?:\s+(.*))?$" % keys)
     lines, out, i = text.splitlines(), [], 0
@@ -105,7 +119,9 @@ def yaml_values(text, keys):
                     j += 1
             else:
                 j = i + 1
-        out.append((m.group(3), items, _step_folder(lines, i, column)))
+        parent = _parent_key(lines, i, column)
+        if parent not in SETTINGS:
+            out.append((m.group(3), items, _step_folder(lines, i, column), parent))
         i = j
     return out
 
@@ -114,7 +130,7 @@ def _cloudbuild(text):
     # Each step names an image and may name an entrypoint; its args are the rest of one command.
     out = []
     for block in re.split(r"(?m)^[ \t]*-\s+(?=(?:name|id|args|entrypoint)\s*:)", text):
-        values = {k: v for k, v, _ in yaml_values(block, "name|entrypoint|args") if v}
+        values = {k: v for k, v, _, _ in yaml_values(block, "name|entrypoint|args") if v}
         program = (values.get("entrypoint") or [values.get("name", [""])[0].split("/")[-1].split(":")[0]])[0]
         args = values.get("args", [])
         out += [" ".join([program] + args)] + [a for a in args if " " in a]
@@ -133,7 +149,11 @@ def ci_commands(path, text):
     out = []
     # A default folder for a whole job or file is not matched to its steps, so their folder is unknown.
     default = UNKNOWN_FOLDER if re.search(r"(?m)^[ \t]*defaults\s*:", text) and "working-directory" in text else ""
-    for key, items, folder in yaml_values(text, GITHUB_KEYS if path.startswith(".github/") else COMMAND_KEYS):
+    github = path.startswith(".github/")
+    for key, items, folder, parent in yaml_values(text, GITHUB_KEYS if github else COMMAND_KEYS):
+        # On GitHub "command" is only an input for an action, such as one that retries a command.
+        if github and key == "command" and parent != "with":
+            continue
         items = ["npm " + s for s in items] if key == "customCommand" else items
         if items:
             folder = folder.replace("'", "") or default

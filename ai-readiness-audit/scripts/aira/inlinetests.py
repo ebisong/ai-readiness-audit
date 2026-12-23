@@ -8,6 +8,8 @@ from .sourcetext import code_only
 RUST_TEST_RE = re.compile(r"^\s*#\[(?:\w+::)*(?:test|rstest|test_case|wasm_bindgen_test|quickcheck)\b")
 RUST_TEST_MODULE_RE = re.compile(r"^\s*#\[cfg\((?:all\()?\s*test\b")
 VITEST_RE = re.compile(r"^\s*if\s*\(import\.meta\.vitest\)")
+RUST_TEST_MACRO_RE = re.compile(r"\b(?:proptest|quickcheck)!")
+VITEST_CALL_RE = re.compile(r"\b(?:it|test)\s*[.(]")
 RUST_MODULE_BODY_RE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{")
 
 
@@ -38,7 +40,8 @@ def inline_test_lines(path, text):
             found = not rust and VITEST_RE.match(lines[i])
         if found:
             end = _block_end(lines, start)
-            total += end - i + 1
+            holds_test = any((RUST_TEST_RE if rust else VITEST_CALL_RE).search(ln) or RUST_TEST_MACRO_RE.search(ln) for ln in lines[i : end + 1])
+            total += end - i + 1 if holds_test else 0
             i = end
         i += 1
     return total

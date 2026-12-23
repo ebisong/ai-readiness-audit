@@ -65,14 +65,14 @@ class Packages:
         return None if cwd is None or cwd not in self.names else [cwd]
 
     def resolve(self, manager, rest, cwd):
-        """(script name, [(folder, script text)]) for a command, or (None, []) when it runs no script."""
+        """(words from the script name on, [(folder, script text)]), or ([], []) when the command runs no script."""
         words, paths, names, every = _parse(manager, rest)
         explicit = [i for i, w in enumerate(words) if w in ("run", "run-script")]
         words = words[explicit[0] + 1 :] if explicit else words
         # Without "run", npm accepts only a few script names, and "ci" or "install" is never a script.
         if not words or not explicit and (words[0] in PM_SKIP or manager == "npm" and words[0] != "test"):
-            return None, []
+            return [], []
         found = sorted((d, body) for (d, key), body in self.scripts.items() if key == words[0])
         folders = self._folders(cwd, paths, names, every)
         # When the folder is unknown, or has no such script, any package's script with this name can count.
-        return words[0], [s for s in found if folders and s[0] in folders] or found
+        return words, [s for s in found if folders and s[0] in folders] or found

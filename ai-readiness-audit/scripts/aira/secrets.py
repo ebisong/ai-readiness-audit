@@ -93,7 +93,7 @@ def _holds_literal_value(text):
     text = re.sub(r"(?s)\{\{(?:(?!\{\{).)*?\}\}|\$\{[^}\n]{0,200}\}", "changeme", text)
     parts = []
     for doc in re.split(r"(?m)^---.*$", text):
-        if re.search(r"(?m)^kind:\s*['\"]?Secret['\"]?\s*$", doc):
+        if re.search(r"(?m)^kind:\s*['\"]?Secret['\"]?[ \t]*(?:#.*)?$", doc):
             # In a Kubernetes Secret only these two blocks hold values.
             doc = "\n".join(re.findall(r"(?ms)^(?:data|stringData):(.*?)(?=^[A-Za-z]\w*:|\Z)", doc))
         parts.append(doc)
@@ -101,7 +101,7 @@ def _holds_literal_value(text):
         piece = re.sub(r"(^|\s)#.*$", "", piece).strip()
         if re.match(r"^\[+[\w.\-]+\]+$", piece):
             continue
-        value = re.sub(r"^(?:-\s+)?(?:\"[^\"]*\"|'[^']*'|[\w.\-/]+)\s*(?::(?=\s|$)|=)", "", piece).strip(" \t'\"[]|>-")
+        value = re.sub(r"^(?:-\s+)?(?:(?:\"[^\"]*\"|'[^']*')\s*[:=]|[\w.\-/]+\s*(?::(?=\s|$)|=))", "", piece).strip(" \t'\"[]|>-")
         if value and value.lower() not in ("true", "false", "null", "~") and not PLACEHOLDER_RE.search(value):
             return True
     return False
