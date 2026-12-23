@@ -7,7 +7,7 @@ The audit promises to show why shipping hasn't sped up, but it only looked at th
 
 ## Decision
 - **The scripts stay offline.** Claude runs one read-only `gh` query, only after the user says yes, and saves the answer to a file. `flow.py` reads that file. The network check is unchanged.
-- **Ask for as little as possible.** `scripts/pr_timing.graphql` asks for times, sizes and check results. It asks for no code, titles, comments, paths, people's names or emails, and a test fails if one is added. GitHub's opaque account id is read to tell an author from a reviewer and is not written to the JSON.
+- **Ask for as little as possible.** `scripts/pr_timing.graphql` asks for times, sizes and check results. It asks for no code, titles, comments, paths, people's names or emails, and a test holds the list of approved fields. GitHub's opaque account id, or an app's login, is read to tell an author from a reviewer and is not written to the JSON.
 - **It never changes a score.** The score has to be the same with and without the file.
 - **One hold-up, one fix.** `hold_up.py` picks the largest share of time and gives a fixed answer from `fix_library_flow.py`. `rubric.md` lists the two exceptions.
 - **30 pull requests.** Larger requests failed with a 502 on a busy repository.

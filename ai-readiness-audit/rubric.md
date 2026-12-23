@@ -53,14 +53,14 @@ Listed in both reports by path and line, never by value, and not scored. "Likely
 
 ## Where pull request time goes
 
-Optional, never scored. `scripts/aira/flow.py` splits each merged pull request's time, from ready for review to merge:
+Optional, never scored. `scripts/aira/flow.py` splits the time each merged pull request was open, leaving out any time it was a draft:
 
 - **Review:** time that ended with a review by someone other than the author.
-- **Rework:** time that ended with a commit, including updates from main.
+- **Rework:** time that ended with a commit. Merging main into the branch doesn't count. A rebase resets commit times, so it can.
 - **Checks:** hours after the last commit when a check was running, or until the first review bot answered. A check run again days later counts only the hours it ran.
 - **Merge:** the rest, up to the merge.
 
-It reads up to 40 checks and the last 30 reviews of each pull request. Older-style commit statuses carry no times, so the report counts them and says so. It needs at least 10 merged pull requests. Dependency-bot updates are left out, and so is the slowest tenth, because one forgotten pull request could decide the result. The largest share is the hold-up, with two exceptions. If half the pull requests merge within an hour, they are not the hold-up. If rework is largest and at least a third of the small changes (200 lines or fewer) touch 5 or more files, the hold-up is spread-out code. These cutoffs are a judgment. See `docs/adr/0004-pull-request-timing-is-opt-in.md` in the repository.
+It reads the 30 merged pull requests with the latest activity, because GitHub can't sort by merge date. For each one it reads up to 50 commits, 30 reviews, 40 checks and 20 changes to or from draft, and the report counts any that had more. Older-style commit statuses carry no times, so the report counts them and says so. It needs at least 10 merged pull requests. Dependency-bot updates are left out, and so is the slowest tenth, because one forgotten pull request could decide the result. The largest share is the hold-up, with two exceptions. If half the pull requests merge within an hour, they are not the hold-up. If rework is largest and at least a third of the small changes (200 lines or fewer) touch 5 or more files, the hold-up is spread-out code. These cutoffs are a judgment. See `docs/adr/0004-pull-request-timing-is-opt-in.md` in the repository.
 
 ## Generated files
 

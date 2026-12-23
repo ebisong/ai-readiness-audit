@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -25,8 +26,14 @@ def at(hours):
     return "2026-03-%02dT%02d:%02d:00Z" % (1 + minutes // 1440, minutes // 60 % 24, minutes % 60)
 
 
-def pull(merged, commits=(0,), reviews=(), checks=(), ready=None, lines=50, files=2, author=None, number=1):
-    """One pull request opened at hour 0. reviews: (hour, "User", id) or (hour, "Bot"). checks: (start, end)."""
+def pull(merged, commits=(0,), reviews=(), checks=(), ready=None, drafts=(), updates=(), lines=50, files=2, author=None, number=1, partial=False):
+    """One pull request opened at hour 0. reviews: (hour, "User" or "Bot", who). checks: (start, end).
+
+    ready: opened as a draft, ready at that hour. drafts: (back to draft, ready again). updates: merges from main.
+    """
+    events = [("ReadyForReviewEvent", ready)] if ready is not None else []
+    events += [e for back, again in drafts for e in (("ConvertToDraftEvent", back), ("ReadyForReviewEvent", again))]
+    pushed = sorted([(c, 1) for c in commits] + [(u, 2) for u in updates])
     return {
         "number": number,
         "createdAt": at(0),
@@ -35,9 +42,12 @@ def pull(merged, commits=(0,), reviews=(), checks=(), ready=None, lines=50, file
         "deletions": 0,
         "changedFiles": files,
         "author": author or {"__typename": "User", "id": "writer"},
-        "ready": {"nodes": [{"createdAt": at(ready)}] if ready is not None else []},
-        "commits": {"nodes": [{"commit": {"committedDate": at(c)}} for c in commits]},
-        "reviews": {"nodes": [{"submittedAt": at(r[0]), "author": {"__typename": r[1], "id": r[-1]}} for r in reviews]},
+        "drafts": {"nodes": [{"__typename": kind, "createdAt": at(h)} for kind, h in events]},
+        "commits": {
+            "pageInfo": {"hasPreviousPage": partial},
+            "nodes": [{"commit": {"committedDate": at(c), "parents": {"totalCount": n}}} for c, n in pushed],
+        },
+        "reviews": {"nodes": [{"submittedAt": at(r[0]), "author": {"__typename": r[1], "id" if r[1] == "User" else "login": r[-1]}} for r in reviews]},
         "final": {
             "nodes": [
                 {
@@ -91,6 +101,19 @@ class Flow(unittest.TestCase):
     def test_draft_time_is_not_counted(self):
         self.assertEqual(self.hours(pull(10, ready=6, reviews=[(9, "User", "reviewer")]))["review"], 3.0)
 
+    def test_only_the_draft_stretch_is_left_out_when_a_pull_request_goes_back_to_draft(self):
+        got = self.hours(pull(130, drafts=[(120, 129)], reviews=[(110, "User", "reviewer")]))
+        self.assertEqual(got, {"review": 110.0, "rework": 0.0, "checks": 0.0, "merge": 11.0})
+
+    def test_updating_the_branch_from_main_is_not_rework(self):
+        got = self.hours(pull(49, reviews=[(2, "User", "reviewer")], updates=[48], checks=[(48, 48.5)]))
+        self.assertEqual(got, {"review": 2.0, "rework": 0.0, "checks": 0.5, "merge": 46.5})
+
+    def test_a_coding_agents_own_reply_is_not_a_review_bot(self):
+        agent = {"__typename": "Bot", "login": "copilot-swe-agent"}
+        got = self.hours(pull(31, author=agent, reviews=[(30, "User", "reviewer"), (30.5, "Bot", "copilot-swe-agent")]))
+        self.assertEqual((got["review"], got["checks"]), (30.0, 0.0))
+
     def test_the_authors_own_replies_are_not_a_review(self):
         got = self.hours(pull(10, reviews=[(4, "User", "writer")]))
         self.assertEqual((got["review"], got["merge"]), (0.0, 10.0))
@@ -130,6 +153,15 @@ class Flow(unittest.TestCase):
         pulls = [pull(5, author=bot, number=n) for n in range(3)] + [pull(5, author=agent, number=n) for n in range(10, 20)]
         flow = self.flow(pulls)
         self.assertEqual((flow["pull_requests"], flow["dependency_updates_left_out"]), (10, 3))
+
+    def test_pull_requests_opened_by_a_workflow_count(self):
+        workflow = {"__typename": "Bot", "login": "github-actions"}
+        self.assertEqual(self.flow([pull(5, author=workflow, number=n) for n in range(10)])["pull_requests"], 10)
+
+    def test_partly_read_pull_requests_are_said_out_loud(self):
+        data = self.audit(export([pull(5, number=n, partial=n < 2) for n in range(10)]))
+        self.assertEqual(data["flow"]["partly_read"], 2)
+        self.assertIn("2 pull requests had more activity than the audit reads", render_md(build_model(data)))
 
     # ---- naming the hold-up
     def test_each_hold_up_gets_its_own_fix(self):
@@ -214,7 +246,8 @@ class Flow(unittest.TestCase):
 
     def test_reports_say_not_measured_and_old_stats_files_still_render(self):
         data = collect(self.repo, 500)
-        self.assertIn("Where pull request time goes", render_md(build_model(data)))
+        for text in (render_html(build_model(data)), render_md(build_model(data))):
+            self.assertIn("Where pull request time goes", text)
         del data["flow"]
         for text in (render_html(build_model(data)), render_md(build_model(data))):
             self.assertNotIn("What is slowing you down", text)
@@ -230,10 +263,20 @@ class Flow(unittest.TestCase):
         with open(out) as fh:
             self.assertEqual(json.load(fh)["flow"]["status"], "measured")
 
-    def test_the_query_asks_for_no_code_titles_or_names(self):
+    def test_the_query_asks_only_for_approved_fields(self):
+        """An allowlist: a new field needs a decision (docs/adr/0004), not only a word nobody thought to ban."""
+        approved = """
+            query owner repo count String Int repository name pullRequests states MERGED first last orderBy field UPDATED_AT
+            direction DESC nodes number createdAt mergedAt additions deletions changedFiles author __typename on User id Bot
+            drafts timelineItems itemTypes READY_FOR_REVIEW_EVENT CONVERT_TO_DRAFT_EVENT ReadyForReviewEvent ConvertToDraftEvent
+            commits commit committedDate parents totalCount pageInfo hasPreviousPage hasNextPage reviews submittedAt final
+            statusCheckRollup contexts CheckRun startedAt completedAt conclusion
+        """
         with open(os.path.join(SCRIPTS, "pr_timing.graphql")) as fh:
-            words = set(fh.read().replace("{", " ").replace("}", " ").split())
-        self.assertFalse(words & {"title", "body", "email", "name", "message", "messageHeadline", "path", "patch", "headRefName", "url", "mutation"})
+            query = re.sub(r"#.*", "", fh.read())
+        # Only an app's login may be read, never a person's.
+        query = re.sub(r"\.\.\. on Bot \{ login \}", "", query)
+        self.assertEqual(set(re.findall(r"[A-Za-z_]+", query)) - set(approved.split()), set())
         with open(os.path.join(os.path.dirname(SCRIPTS), "SKILL.md")) as fh:
             self.assertIn("pr_timing.graphql", fh.read())
 

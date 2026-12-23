@@ -164,6 +164,12 @@ def findings(m):
     return "".join(out)
 
 
+def not_measured_section(m):
+    if not m["not_measured"]:
+        return ""
+    return '<section><h2>Not measured</h2><ul class="nm">%s</ul></section>' % "".join("<li>%s</li>" % e(n) for n in m["not_measured"])
+
+
 def render_html(m):
     meta = "%s &middot; commit %s (%s) &middot; %s files &middot; %s commits analysed &middot; helper %s" % (
         e(m["repo"]),
@@ -173,7 +179,9 @@ def render_html(m):
         e(m["commits_analyzed"]),
         e(m["helper_version"]),
     )
-    body = "".join([onepager(m), flow_html(m["flow"]), area_table(m), fix_plan_section(m), compare(m), secrets_section(m["secrets"]), findings(m)])
+    body = "".join(
+        [onepager(m), flow_html(m["flow"]), area_table(m), fix_plan_section(m), compare(m), secrets_section(m["secrets"]), findings(m), not_measured_section(m)]
+    )
     return """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI readiness report: %s</title><style>%s</style></head><body>

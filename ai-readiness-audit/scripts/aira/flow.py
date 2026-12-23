@@ -1,7 +1,7 @@
 """ai-readiness-audit helper: where pull request time goes, read from a file the user exported from GitHub.
 
 This module never uses the network. The file comes from one read-only query (scripts/pr_timing.graphql) that is
-run only with the user's permission; see docs/adr/0004. All hours are clock hours, nights and weekends included.
+run only with the user's permission; see docs/adr/0004. Nights and weekends count. Time spent as a draft doesn't.
 """
 
 import json
@@ -12,7 +12,7 @@ MIN_PULL_REQUESTS = 10
 SMALL_CHANGE_LINES = 200
 MANY_FILES = 5
 STAGES = ("review", "rework", "checks", "merge")
-DEPENDENCY_BOTS = {"dependabot", "dependabot-preview", "renovate", "github-actions", "pre-commit-ci", "snyk-bot"}
+DEPENDENCY_BOTS = {"dependabot", "dependabot-preview", "renovate", "pre-commit-ci", "snyk-bot"}
 
 
 def not_measured(reason):
@@ -47,40 +47,56 @@ def _check_contexts(pr):
     return [c for commit in _nodes(pr, "final") for c in _nodes(commit, "commit", "statusCheckRollup", "contexts")]
 
 
-def _automatic(pr, pushed, waiting_from, merged):
-    """Stretches after the last commit when a check was running or a review bot had not answered, without overlaps.
+def _open_clock(pr, opened, merged):
+    """A function giving the hours a pull request had been open, not counting drafts, at a moment in time."""
+    events = sorted((_hour(n.get("createdAt")), n.get("__typename")) for n in _nodes(pr, "drafts") if _hour(n.get("createdAt")) is not None)
+    # A pull request whose first event is "ready" was opened as a draft.
+    since = None if events and events[0][1] == "ReadyForReviewEvent" else opened
+    stretches = []
+    for when, kind in events:
+        if kind == "ReadyForReviewEvent":
+            since = when if since is None else since
+        elif since is not None:
+            stretches.append((since, when))
+            since = None
+    if since is not None:
+        stretches.append((since, merged))
+    return lambda when: sum(max(0.0, min(when, end) - start) for start, end in stretches)
 
-    pushed is when the last commit was made; waiting_from is that or the moment the draft became ready, if later.
-    """
+
+def _is_author(pr, review):
+    writer, reviewer = _get(pr, "author"), _get(review, "author")
+    return any(_get(writer, k) is not None and _get(writer, k) == _get(reviewer, k) for k in ("id", "login"))
+
+
+def _review_hours(pr, kind):
+    """When accounts of one kind, other than the author, reviewed. An author's reply on GitHub is also a review."""
+    found = [r for r in _nodes(pr, "reviews") if _get(r, "author", "__typename") == kind and not _is_author(pr, r)]
+    return sorted(h for h in (_hour(r.get("submittedAt")) for r in found) if h is not None)
+
+
+def _automatic(pr, pushed, clock):
+    """Stretches after the last commit when a check was running or a review bot had not answered, without overlaps."""
     spans = []
     for c in _check_contexts(pr):
         start, end = _hour(c.get("startedAt")), _hour(c.get("completedAt"))
         if c.get("conclusion") != "SKIPPED" and start is not None and end is not None:
-            spans.append((start, end))
-    bots = [_hour(r.get("submittedAt")) for r in _nodes(pr, "reviews") if _get(r, "author", "__typename") == "Bot"]
-    answered = sorted(b for b in bots if b is not None and b >= pushed)[:1]
-    spans += [(waiting_from, b) for b in answered]
-    joined, reached = [], waiting_from
+            spans.append((clock(start), clock(end)))
+    spans += [(clock(pushed), clock(b)) for b in _review_hours(pr, "Bot") if b >= pushed][:1]
+    joined, reached = [], clock(pushed)
     for start, end in sorted(spans):
-        start, end = max(start, reached), min(end, merged)
+        start = max(start, reached)
         if end > start:
             joined.append((start, end))
             reached = end
     return joined
 
 
-def _reviews_by_others(pr):
-    """Hours of each review by a person who isn't the author. An author's reply on GitHub is also a review."""
-    writer = _get(pr, "author", "id")
-    reviews = [r for r in _nodes(pr, "reviews") if _get(r, "author", "__typename") == "User"]
-    return [_hour(r.get("submittedAt")) for r in reviews if writer is None or _get(r, "author", "id") != writer]
-
-
-def _stage_hours(start, merged, commits, reviews, automatic):
+def _stage_hours(total, commits, reviews, automatic):
     """Each stretch belongs to whatever ended it, except the hours when a check was running."""
     hours = dict.fromkeys(STAGES, 0.0)
-    now = start
-    for when, stage in sorted([(c, "rework") for c in commits] + [(r, "review") for r in reviews]) + [(merged, "merge")]:
+    now = 0.0
+    for when, stage in sorted([(c, "rework") for c in commits] + [(r, "review") for r in reviews]) + [(total, "merge")]:
         checking = sum(max(0.0, min(when, end) - max(now, begin)) for begin, end in automatic)
         hours["checks"] += checking
         hours[stage] += when - now - checking
@@ -88,27 +104,34 @@ def _stage_hours(start, merged, commits, reviews, automatic):
     return hours
 
 
+def _partly_read(pr):
+    """Whether GitHub held more events than the query asks for."""
+    pages = [_get(pr, k, "pageInfo") for k in ("drafts", "commits", "reviews")]
+    pages += [_get(n, "commit", "statusCheckRollup", "contexts", "pageInfo") for n in _nodes(pr, "final")]
+    return any(_get(p, "hasPreviousPage") or _get(p, "hasNextPage") for p in pages)
+
+
 def _split(pr):
     """One pull request's open time split into stages that add up to the whole, or None if it can't be used."""
     opened, merged = _hour(pr.get("createdAt")), _hour(pr.get("mergedAt"))
-    if opened is None or merged is None or not _get(pr, "author", "__typename"):
+    if opened is None or merged is None or merged < opened or not _get(pr, "author", "__typename"):
         return None
-    ready = [h for h in (_hour(n.get("createdAt")) for n in _nodes(pr, "ready")) if h is not None and h <= merged]
-    start = max([opened] + ready)
-    if merged < start:
-        return None
-    pushes = [_hour(_get(n, "commit", "committedDate")) for n in _nodes(pr, "commits")]
-    pushes = [c for c in pushes if c is not None and c <= merged]
-    commits = [c for c in pushes if c > start]
-    reviews = [r for r in _reviews_by_others(pr) if r is not None and start < r <= merged]
-    pushed = max(pushes or [start])
+    clock = _open_clock(pr, opened, merged)
+    total = clock(merged)
+    commits = [(_hour(_get(n, "commit", "committedDate")), _count(_get(n, "commit", "parents", "totalCount"))) for n in _nodes(pr, "commits")]
+    commits = [(when, parents) for when, parents in commits if when is not None and when <= merged]
+    # A commit with two parents brings in another branch, usually main. It starts the checks again but isn't rework.
+    rework = [clock(when) for when, parents in commits if parents < 2 and clock(when) > 0]
+    reviews = [clock(r) for r in _review_hours(pr, "User") if r <= merged and clock(r) > 0]
+    pushed = max([when for when, _ in commits] + [opened])
     return {
         "number": _count(pr.get("number")),
         "opened": pr["createdAt"][:10],
-        "total": merged - start,
-        "hours": _stage_hours(start, merged, commits, reviews, _automatic(pr, pushed, max(start, pushed), merged)),
+        "total": total,
+        "hours": _stage_hours(total, rework, reviews, _automatic(pr, pushed, clock)),
         "reviewed": bool(reviews),
         "untimed_checks": any(c.get("__typename") == "StatusContext" for c in _check_contexts(pr)),
+        "partly_read": _partly_read(pr),
         "lines": _count(pr.get("additions")) + _count(pr.get("deletions")),
         "files": _count(pr.get("changedFiles")),
     }
@@ -149,6 +172,7 @@ def measure_flow(path):
         "median_hours_to_merge": round(statistics.median(s["total"] for s in split), 2),
         "merged_within_an_hour": sum(s["total"] <= 1 for s in split),
         "with_untimed_checks": sum(s["untimed_checks"] for s in split),
+        "partly_read": sum(s["partly_read"] for s in split),
         "reviewed_by_a_person": sum(s["reviewed"] for s in split),
         "stages": [{"id": k, "hours": round(totals[k], 2), "share": round(totals[k] / whole, 3) if whole else 0.0} for k in STAGES],
         "small_change_lines": SMALL_CHANGE_LINES,

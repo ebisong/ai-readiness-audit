@@ -5,7 +5,7 @@ from html import escape
 HEADING = "What is slowing you down"
 LIMITS = (
     "Clock hours, nights and weekends included. Work before a pull request opens is not measured. "
-    "Check time counts the last commit only. This never changes a score."
+    "Check time counts the last commit only. A rebase resets commit times, so it can look like rework. This never changes a score."
 )
 
 
@@ -33,6 +33,8 @@ def _facts(f):
         )
     if f["with_untimed_checks"]:
         text += " %d pull requests had checks that report no times, so waiting for those shows up under another heading." % f["with_untimed_checks"]
+    if f["partly_read"]:
+        text += " %d pull requests had more activity than the audit reads, so part of their history is missing." % f["partly_read"]
     skipped = "The slowest %d are left out of the split below" % f["slowest_left_out"]
     if f["dependency_updates_left_out"]:
         skipped += ", and %d dependency-bot updates are not counted at all" % f["dependency_updates_left_out"]

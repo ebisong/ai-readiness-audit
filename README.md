@@ -47,7 +47,7 @@ Run it yourself in about 10 minutes. Then work through the **fix plan**: every f
 
 ### What is slowing you down
 
-Code can get written in minutes and still take a week to ship. If you say yes, the audit asks GitHub for the times and sizes of your last 30 merged pull requests, then shows where they sat. You get the biggest hold-up and one fix to start with.
+Code can get written in minutes and still take a week to ship. If you say yes, the audit asks GitHub for the times and sizes of up to 30 recent merged pull requests, then shows where they sat. You get the biggest hold-up and one fix to start with.
 
 | Where the time goes | The fix you get |
 | --- | --- |
@@ -123,7 +123,7 @@ Or download `ai-readiness-audit.zip` from the [latest release](https://github.co
 
 The skill writes `ai-readiness-report.html` and `ai-readiness-report.md` in the repository root and opens the HTML report. To install it for one project only, copy the folder into `<repo>/.claude/skills/` instead. To use it in the Claude app, see [INSTALL.md](INSTALL.md).
 
-> **Runs entirely on your machine. No code leaves it.** The audit only reads files and git history. It never edits, commits or pushes your code, never installs packages, and never runs your application. It leaves your machine for one thing only, and only if you say yes: asking GitHub for the times and sizes of your last 30 merged pull requests. The only files it writes are the two reports.
+> **Runs entirely on your machine. No code leaves it.** The audit only reads files and git history. It never edits, commits or pushes your code, never installs packages, and never runs your application. It leaves your machine for one thing only, and only if you say yes: asking GitHub for the times and sizes of up to 30 recent merged pull requests. The only files it writes are the two reports.
 
 ## How it works
 

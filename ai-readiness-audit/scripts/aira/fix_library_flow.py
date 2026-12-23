@@ -9,7 +9,8 @@ HOLD_UPS = {
             "title": "Move the mechanical review comments into checks",
             "file": "Claude prompt",
             "language": "text",
-            "snippet": """Read the review comments on our last 30 merged pull requests (gh pr view NUMBER --comments).
+            "snippet": """Read the review comments on our last 30 merged pull requests. For each one, read the discussion
+(gh pr view NUMBER --comments) and the comments on lines (gh api repos/OWNER/REPO/pulls/NUMBER/comments).
 Group them by what they ask for. For each group a machine could have caught, such as style, a missing
 test, a forbidden import or a file that is too long, propose one lint rule, test or CI check that fails
 on it. Start with the group that came up most. Add that check with an example that proves it fails.

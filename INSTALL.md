@@ -2,7 +2,7 @@
 
 This free Claude Code skill checks how ready your codebase is for AI coding agents: whether automated checks constrain and verify an agent's work, and where an agent can currently break things without anything catching it.
 
-**Runs entirely on your machine. No code leaves it.** It only reads files and git history. It never edits, commits or pushes your code, and never installs packages. It leaves your machine for one thing only, and only if you say yes: asking GitHub for the times and sizes of your last 30 merged pull requests. It writes two files in your repository: `ai-readiness-report.html` (open it in a browser) and `ai-readiness-report.md`.
+**Runs entirely on your machine. No code leaves it.** It only reads files and git history. It never edits, commits or pushes your code, and never installs packages. It leaves your machine for one thing only, and only if you say yes: asking GitHub for the times and sizes of up to 30 recent merged pull requests. It writes two files in your repository: `ai-readiness-report.html` (open it in a browser) and `ai-readiness-report.md`.
 
 ## Option A: Claude Code (recommended)
 

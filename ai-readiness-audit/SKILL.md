@@ -28,13 +28,13 @@ One or two sentences: read-only, two report files written, no code leaves the ma
 
 **Optional knip run (JavaScript/TypeScript repos only).** If the repo has a `package.json`, ask: "May I run knip, if it is already installed in this repo, to count unused files and dependencies? It installs nothing and uses no network." Only if the user says yes, add `--run-knip` in step 2. Otherwise the report says "not measured" for those counts.
 
-**Optional pull request timing (GitHub repos only).** If `gh auth status` succeeds and the repo's remote is on GitHub, ask: "May I ask GitHub for the times and sizes of your last 30 merged pull requests? It shows where changes get stuck. It reads no code, titles, comments or people's names, and changes nothing." Only if the user says yes, run this from the repository root, then add `--pr-history /tmp/ai-readiness-prs.json` in step 2:
+**Optional pull request timing (GitHub repos only).** If `gh` is installed (`command -v gh`) and `git remote -v` shows GitHub, ask the question below. Don't run any other `gh` command before the answer, because even `gh auth status` contacts GitHub. Ask: "May I ask GitHub for the times and sizes of up to 30 recent merged pull requests? It shows where changes get stuck. It reads no code, titles, comments or people's names, and changes nothing." Only if the user says yes, run this from the repository root, then add `--pr-history /tmp/ai-readiness-prs.json` in step 2:
 
 ```
 gh api graphql -F owner='{owner}' -F repo='{repo}' -F query=@"${CLAUDE_SKILL_DIR}/scripts/pr_timing.graphql" > /tmp/ai-readiness-prs.json
 ```
 
-If GitHub answers with a 502, run it once more with `-F count=15` added. If it still fails, leave the flag out and say the timing was not measured. Never widen the query.
+If GitHub answers with a 502, run it once more with `-F count=15` added. If it still fails, or `gh` isn't signed in, leave the flag out and say the timing was not measured. Never widen the query.
 
 ### 2. Measure
 From the repository root:
