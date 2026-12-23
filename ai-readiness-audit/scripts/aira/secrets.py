@@ -90,7 +90,7 @@ def _url_holds_password(value):
 
 def _holds_literal_value(text):
     """Whether a YAML, JSON or TOML secret file has a value of its own, not only templates and placeholders."""
-    text = re.sub(r"(?s)\{\{(?:(?!\{\{).)*?\}\}|\$\{[^}\n]*\}", "changeme", text)
+    text = re.sub(r"(?s)\{\{(?:(?!\{\{).)*?\}\}|\$\{[^}\n]{0,200}\}", "changeme", text)
     parts = []
     for doc in re.split(r"(?m)^---.*$", text):
         if re.search(r"(?m)^kind:\s*['\"]?Secret['\"]?\s*$", doc):

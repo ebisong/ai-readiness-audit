@@ -4,6 +4,8 @@ import re
 
 EXPRESSION_RE = re.compile(r"\$\{\{((?:(?!\$\{\{).)*?)\}\}", re.S)
 HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_]\w*)\1")
+# No command a person wrote has more words. The limit keeps later checks fast on hostile input.
+MAX_WORDS = 500
 SEPARATORS = "\n;|&()"
 
 
@@ -47,7 +49,7 @@ def split_commands(text):
                 words.append(word)
                 word = None
             if c in SEPARATORS and words:
-                commands.append(words)
+                commands.append(words[:MAX_WORDS])
                 words = []
         elif c == "\\" and i + 1 < n:
             word = (word or "") + text[i + 1]
@@ -57,4 +59,4 @@ def split_commands(text):
         i += 1
     if word is not None:
         words.append(word)
-    return commands + [words] if words else commands
+    return commands + [words[:MAX_WORDS]] if words else commands

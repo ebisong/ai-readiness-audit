@@ -32,6 +32,8 @@ MAKE = {"make", "gmake", "just"}
 INSTALLERS = PACKAGE_MANAGERS | set("pip pip3 uv poetry pipx pdm conda mamba apt apt-get apk yum dnf brew choco gem bundle composer go cargo dotnet".split())
 # Real CI setups nest a few levels. The limit keeps an odd file from exhausting the stack.
 MAX_DEPTH = 40
+MAX_COMMANDS = 5000
+MAX_CYPRESS_STEPS = 50
 INSTALL_VERBS = {"install", "add", "i"}
 VALUE_OPTIONS = {"--filter", "-F", "--prefix", "-C", "--cwd", "--dir", "-w", "--workspace", "workspace"}
 # Words that come before the command that really runs.
@@ -87,6 +89,7 @@ class _Tracer:
         self.scripts, self.recipes, self.prerequisites = context
         self.seen = set()
         self.depth = 0
+        self.checked = 0
 
     def runs_tests(self, text):
         return any(self._command_runs_tests(words) for words in split_commands(text))
@@ -105,7 +108,8 @@ class _Tracer:
         return self._named_test_runs(text) if TEST_NAME_RE.search(name) else self.runs_tests(text)
 
     def _nested(self, check, value):
-        if self.depth >= MAX_DEPTH:
+        self.checked += 1
+        if self.depth >= MAX_DEPTH or self.checked > MAX_COMMANDS:
             return False
         self.depth += 1
         try:
@@ -131,7 +135,7 @@ class _Tracer:
         if JVM_RE.match(words[0]):
             return any(JVM_TASK_RE.match(w) for w in rest) and not JVM_SKIP_RE.search(" ".join(rest))
         # A quoted argument is one word, so its spaces can't look like a command.
-        if RUNNER_RE.search(" ".join(re.sub(r"\s", "_", w) for w in words)):
+        if RUNNER_RE.search(" ".join(re.sub(r"\s", "_", w) for w in words)[:MAX_LINE]):
             return True
         # "wrapper -- command" runs the command, whether the wrapper is a tool or a package script.
         wrapped = rest[rest.index("--") + 1 :] if "--" in rest else []
@@ -210,15 +214,16 @@ class _Tracer:
 def _cypress_steps(text):
     """Each step that uses the Cypress action, as text."""
     lines = text.splitlines()
-    for i, line in enumerate(lines):
-        if re.match(r"^\s*(?:-\s+)?uses\s*:\s*['\"]?cypress-io/github-action", line):
-            start = i
-            while start and not (re.match(r"^\s*-\s", lines[start]) and lines[start].index("-") < line.index("uses")):
-                start -= 1
-            dash, end = lines[start].find("-"), start + 1
-            while end < len(lines) and (not lines[end].strip() or len(lines[end]) - len(lines[end].lstrip()) > dash):
-                end += 1
-            yield "\n".join(lines[start:end])
+    uses = [i for i, ln in enumerate(lines) if re.match(r"^\s*(?:-\s+)?uses\s*:\s*['\"]?cypress-io/github-action", ln)]
+    for i in uses[:MAX_CYPRESS_STEPS]:
+        line = lines[i]
+        start = i
+        while start and not (re.match(r"^\s*-\s", lines[start]) and lines[start].index("-") < line.index("uses")):
+            start -= 1
+        dash, end = lines[start].find("-"), start + 1
+        while end < len(lines) and (not lines[end].strip() or len(lines[end]) - len(lines[end].lstrip()) > dash):
+            end += 1
+        yield "\n".join(lines[start:end])
 
 
 def _github_action_runs_tests(tracer, repo, fset, text):

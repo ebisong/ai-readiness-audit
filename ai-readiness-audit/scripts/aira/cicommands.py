@@ -12,7 +12,7 @@ ITEM_KEY_RE = re.compile(r"^(?:cmd|ps|sh|pwsh|bash|command)\s*:\s+")
 MAX_LINE = 2000
 BLOCK_RE = re.compile(r"^[|>][+\-0-9]*\s*(#.*)?$")
 JENKINS_RE = re.compile(
-    r"\b(?:sh|bat|pwsh|powershell)\b\s*\(?\s*(?:[^'\"\n]*?\bscript\s*:\s*)?(\"\"\"(?:.|\n)*?\"\"\"|'''(?:.|\n)*?'''|\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*')"
+    r"\b(?:sh|bat|pwsh|powershell)\b[ \t]*(?:\(\s*)?(?:[^'\"\n]{0,200}?\bscript\s*:\s*)?(\"\"\"(?:.|\n)*?\"\"\"|'''(?:.|\n)*?'''|\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*')"
 )
 
 

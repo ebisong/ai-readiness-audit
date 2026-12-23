@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from aira.citests import ci_files_running_tests
+from aira.secrets import _looks_private
 
 STEP = "on: push\njobs:\n  a:\n    runs-on: x\n    steps:\n      - run: |\n%s\n"
 CI = ".github/workflows/ci.yml"
@@ -142,6 +143,12 @@ HOSTILE = {
     "nested containers": (CI, STEP % ("          docker run " + "sh " * 200)),
     "nested wrappers": (CI, STEP % ("          x " + "-- x " * 3000)),
     "open expressions": (CI, STEP % ("          " + "${{" * 100000)),
+    "blank lines after sh": ("Jenkinsfile", "sh" + "\n" * 200000),
+    "one very long command": (CI, STEP % ("          " + "go -a " * 150000)),
+    "many prefixes": (CI, STEP % ("          " + "sudo " * 190000)),
+    "many scripts": (CI, STEP % ("          " + "./a.sh;" * 100000)),
+    "many Cypress steps": (CI, "runTests: false\n" + "uses: cypress-io/github-action\n" * 20000),
+    "open templates": ("secrets.yaml", "a: " + "${" * 400000),
     "escaped quotes": ("Jenkinsfile", 'sh "\\" ' * 50000),
 }
 
@@ -149,6 +156,7 @@ HOSTILE = {
 def _measure_hostile(name):
     path, text = HOSTILE[name]
     runs_tests(text, path)
+    _looks_private(path, text)
     runs_tests(STEP % "          python a.py", files={"a.py": '\\"' * 100000})
 
 
