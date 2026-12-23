@@ -1,0 +1,18 @@
+{
+  "description": "A test command is configured but there are no test files, and CI only mentions tests in a job name, a comment and an echo. The audit must lead with 'no tests', not with missing tools. helper 4.1.0.",
+  "files": {
+    "package.json": "{\"name\": \"f7\", \"scripts\": {\"test\": \"jest --coverage\", \"build\": \"tsc\", \"lint\": \"eslint .\"}}",
+    "README.md": "# f7\n\n## Setup\n\nRun `npm install`.\n",
+    "AGENTS.md": "Run `npm test`. Tests must pass.\nThe reviewer checks the builder's work.\n",
+    "Dockerfile": "FROM node:22\n",
+    "docker-compose.yml": "services: {}\n",
+    ".env.example": "PORT=\n",
+    "src/orders.ts": "export const total = (a: number, b: number) => a + b;\n",
+    ".github/workflows/ci.yml": "on:\n  pull_request:\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      # run the tests here one day\n      - name: Build before tests\n        run: |\n          echo \"skipping npm test\"\n          npm run build\n"
+  },
+  "history": [
+    {
+      "message": "feat: orders (#1)"
+    }
+  ]
+}

@@ -13,7 +13,7 @@ SECRET_FILE_RE = re.compile(
 )
 
 
-SAFE_ENV_RE = re.compile(r"\.env\.(example|sample|template|defaults?|test|ci)$", re.I)
+SAFE_ENV_RE = re.compile(r"\.env(\..+)?\.(example|sample|template|defaults?|test|ci)$", re.I)
 
 
 SECRET_PATTERNS = [
@@ -32,7 +32,7 @@ SECRET_PATTERNS = [
 
 
 PLACEHOLDER_RE = re.compile(
-    r"(?i)(example|sample|placeholder|dummy|changeme|your[_\-]|xxxx|<[^>]+>|\$\{|\{\{|process\.env|os\.environ|test|fake|redacted|\*\*\*)"
+    r"(?i)(example|sample|placeholder|dummy|change[_\-]?(me|this)|your[_\-]|xxxx|<[^>]+>|\$\{|\{\{|process\.env|os\.environ|test|fake|redacted|\*\*\*)"
 )
 
 
@@ -53,12 +53,54 @@ SECRET_SCAN_SKIP_EXT = {
 }
 
 
+DOC_EXT = {".md", ".mdx", ".rst", ".txt", ".adoc"}
+
+
+MAX_FINDINGS = 200
+
+
+ENV_LINE_RE = re.compile(r"(?m)^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*['\"]?([^\s'\"#]{8,})")
+
+
+PRIVATE_NAME_RE = re.compile(r"(?i)secret|passw|token|private|credential|api_?key|access_?key")
+
+
+# These prefixes mark values that are shipped to the browser, so they are public by design.
+PUBLIC_NAME_RE = re.compile(r"(?i)^(VITE|NEXT_PUBLIC|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|PUBLIC|GATSBY)_|publishable")
+
+
+SAMPLE_PATH_RE = re.compile(r"(?i)(^|/|[._\-])(examples?|samples?|fixtures?|demo|testdata)([._\-]|/|$)")
+
+
+def _looks_private(path, text):
+    """Whether a sensitive file seems to hold a private value. Only names and shapes are used, and no value is kept."""
+    if SAMPLE_PATH_RE.search(path):
+        return False
+    if re.search(r"(?i)(^|/)\.env", path):
+        return any(
+            PRIVATE_NAME_RE.search(name) and not PUBLIC_NAME_RE.search(name) and not PLACEHOLDER_RE.search(value)
+            for name, value in ENV_LINE_RE.findall(text or "")
+        )
+    if path.lower().endswith(".pem"):
+        return "PRIVATE KEY" in (text or "")
+    return True
+
+
+def _finding(path, line, kind, private=True):
+    """A known key format or private file in product code is likely; tests, docs, samples and loose matches need a look."""
+    in_test = is_test(path)
+    weak = not private or in_test or SAMPLE_PATH_RE.search(path) or ext(path) in DOC_EXT or kind == "Generic assigned secret"
+    return {"path": path, "line": line, "kind": kind, "in_test_file": in_test, "confidence": "review" if weak else "likely"}
+
+
 def scan_secrets(repo, files):
     findings = []
     for f in files:
+        if os.path.islink(os.path.join(repo, f)):
+            continue
         base = os.path.basename(f)
         if SECRET_FILE_RE.search(f) and not SAFE_ENV_RE.search(base) and not is_test(f):
-            findings.append({"path": f, "line": None, "kind": "sensitive file committed", "in_test_file": False})
+            findings.append(_finding(f, None, "sensitive file committed", _looks_private(f, read_text(repo, f))))
         if ext(f) in SECRET_SCAN_SKIP_EXT or base.endswith(".lock") or GENERATED_RE.search(f):
             continue
         text = read_text(repo, f)
@@ -75,8 +117,7 @@ def scan_secrets(repo, files):
                     continue
                 if kind == "Private key block" and is_test(f) and "TEST" in ln.upper():
                     continue
-                findings.append({"path": f, "line": i, "kind": kind, "in_test_file": is_test(f)})
+                findings.append(_finding(f, i, kind))
                 break
-        if len(findings) > 200:
-            break
-    return findings[:200]
+    findings.sort(key=lambda h: (h["confidence"] != "likely", h["in_test_file"]))
+    return findings[:MAX_FINDINGS]

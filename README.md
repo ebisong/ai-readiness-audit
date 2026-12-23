@@ -4,7 +4,7 @@
 
 <br>
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-5980e6.svg)](LICENSE) [![Version 4.0.0](https://img.shields.io/badge/version-4.0.0-13243b.svg)](ai-readiness-audit/SKILL.md) [![Self-audit 94/100 A](https://img.shields.io/badge/self--audit-94%2F100%20A-5980e6.svg)](#we-run-it-on-ourselves) [![CI](https://github.com/ebisong/ai-readiness-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/ebisong/ai-readiness-audit/actions/workflows/ci.yml) [![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill-13243b.svg)](https://code.claude.com/docs/en/skills) [![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-13243b.svg)](ai-readiness-audit/scripts/collect_stats.py)
+[![License: MIT](https://img.shields.io/badge/license-MIT-5980e6.svg)](LICENSE) [![Version 4.1.0](https://img.shields.io/badge/version-4.1.0-13243b.svg)](ai-readiness-audit/SKILL.md) [![Self-audit 94/100 A](https://img.shields.io/badge/self--audit-94%2F100%20A-5980e6.svg)](#we-run-it-on-ourselves) [![CI](https://github.com/ebisong/ai-readiness-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/ebisong/ai-readiness-audit/actions/workflows/ci.yml) [![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill-13243b.svg)](https://code.claude.com/docs/en/skills) [![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-13243b.svg)](ai-readiness-audit/scripts/collect_stats.py)
 
 **Using AI every day, yet shipping hasn't sped up? This free repo check (runs as a Claude Code skill) pinpoints where missing tests, review gates, and CI checks are slowing AI-assisted work down.**
 
@@ -34,8 +34,8 @@ This audit measures how well your repository does that. It scores guidance and e
 You don't need to run anything yourself. Ask an engineer to run the audit (about 10 minutes) and send you `ai-readiness-report.html`. The first page is written for you:
 
 - one score and grade, plus an **enforcement score**: how much of the AI's work is checked by machines rather than people
-- three questions answered in red, amber or green: do your AI agents know their job, can the app be started the same way on any machine, and do automatic checks run on every change
-- the top 3 risks, each with what it means for **shipping speed** and for **things breaking**
+- three questions answered in red, amber or green: do your AI agents know their job, are the setup files there to start the app the same way on any machine (the audit doesn't start it), and do automatic checks run on every change
+- the top 3 risks, starting with problems found in your code, each with what it means for **shipping speed** and for **things breaking**
 
 Use **Print / save as PDF** to take it into a board or planning meeting.
 
@@ -47,17 +47,17 @@ Run it yourself in about 10 minutes. Then work through the **fix plan**: every f
 
 ### Three headline questions
 
-Each is answered **yes**, **partial** or **no**, with the evidence behind the answer.
+Each is answered **yes**, **partial**, **not tested** or **no**, with the evidence behind the answer.
 
 | # | Question | What a "yes" looks like |
 | --- | --- | --- |
-| 1 | **Agent harness:** do agents get clear rules, roles and a way to check their own work? | Agent instruction files exist, role files, briefs or subagent definitions exist, and the instructions name the check commands or say checks must pass. |
-| 2 | **Reproducible environment:** can the application be started in a known setup? | At least 3 of these 4: a container setup, a Makefile or setup script, a `.env.example`, and seed data, setup notes or pinned tool versions. |
+| 1 | **Agent harness:** do agents get clear rules, roles and a way to check their own work? | Tests exist, agent instruction files exist, role files, briefs or subagent definitions exist, and the instructions name the check commands or say checks must pass. |
+| 2 | **Reproducible environment:** can the application be started in a known setup? | Never a "yes", because the audit doesn't start the app. It says "not tested" when it finds at least 3 of these 4: a container setup, a Makefile or setup script, a `.env.example`, and seed data, setup notes or pinned tool versions. |
 | 3 | **CI enforcement:** do the checks run on every change? | CI configuration exists and runs on pull requests. Whether CI must pass before merge is a hosting setting, so it is reported as "not measured". |
 
 ### Twelve scored areas
 
-Each area is scored from 0 to 3 by fixed checks and all areas count equally. The overall score is out of 100, with a letter grade from A to F.
+Each area is scored from 0 to 3 by fixed checks and all areas count equally. The overall score is out of 100, with a letter grade from A to F. A repository with no automated tests can't score above a D.
 
 | Area | Type | What earns points |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ Each area is scored from 0 to 3 by fixed checks and all areas count equally. The
 | Linters, formatters and strict type checks | Enforcement | Lint and formatter setup, lint in CI, strict typing |
 | **Code hygiene guards** (new in 4.0) | Enforcement | Dead-code, unused-dependency, duplication or complexity checks (knip, vulture, jscpd, deptry, ESLint complexity rules and more) that fail the build in pull-request CI or a hook |
 | Pre-commit hooks and CI gates | Enforcement | CI on pull requests, git or agent hooks, and no gate step that is allowed to fail |
-| Runnable development environment | Environment | The four signals from headline question 2 |
+| Development environment setup files | Environment | The four signals from headline question 2 |
 | Context reduction: file-size budgets and folder structure | Context | Small median file size, few files over 300 or 500 lines, limited folder depth |
 | Specs, docs and ADRs that pin intent | Guidance | A substantial README, architecture docs or ADRs, PR or issue templates, contributing guide |
 | Small-change and review discipline | Process | Small commits, few very large commits, commits linked to pull requests, clear commit messages |
@@ -82,7 +82,7 @@ Generated files and build output are excluded from file-size and commit-size sta
 
 ## How it compares
 
-Measured with helper 4.0.0. Re-run them yourself with `python3 tools/update_benchmarks.py`.
+Measured with helper 4.1.0. Re-run them yourself with `python3 tools/update_benchmarks.py`.
 
 | Repository | Score | Enforcement | Notes |
 | --- | --- | --- | --- |
@@ -131,7 +131,7 @@ flowchart LR
 - **Scores by area** for all 12 areas.
 - **Fix plan** with a ready-to-paste fix for every failed check, grouped into weeks.
 - **Comparison** with express, hono and the well-guarded fixture.
-- **Detailed findings** with evidence, possible committed secrets (paths and line numbers only) and a "not measured" list.
+- **Detailed findings** with evidence, possible committed secrets (paths and line numbers only, found by pattern) and a "not measured" list.
 
 ## We run it on ourselves
 

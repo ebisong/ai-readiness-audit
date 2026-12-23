@@ -15,6 +15,16 @@ def note(text, who="Claude's explanation of the measured data"):
     return "> **%s:** %s\n" % (who, text) if text else ""
 
 
+def secrets_section(s):
+    L = ["", "## Possible committed secrets", "", s["note"], ""]
+    L += ["- %s: `%s` (%s)" % ("Likely" if r["likely"] else "Worth a look", r["where"], r["kind"]) for r in s["rows"]]
+    if s["hidden"]:
+        L.append("- and %d more in the JSON" % s["hidden"])
+    if s["in_tests"]:
+        L.append("- %d more in test files, usually made-up values" % s["in_tests"])
+    return L
+
+
 def render_md(m):
     L = [
         "# AI-readiness report: %s" % m["repo"],
@@ -49,7 +59,8 @@ def render_md(m):
             "%d. **%s**" % (i, r["risk"]),
             "   - Shipping speed: %s" % r["shipping_speed"],
             "   - Breakage: %s" % r["breakage"],
-            "   - Evidence: %s (%s, %s/%s, check %s)" % (r["evidence"], r["area"], r["score"], r["max"], r["evidence_check_id"]),
+            "   - Evidence: %s (%s%s, check %s)"
+            % (r["evidence"], r["area"], "" if r["score"] is None else ", %s/%s" % (r["score"], r["max"]), r["evidence_check_id"]),
         ]
     if not m["risks"]:
         L.append("No area scored below 3.")
@@ -69,6 +80,7 @@ def render_md(m):
     L += ["- %s (%s): %s/100" % (b["name"], b["label"], b["score"]) for b in m["benchmarks"]]
     if m["benchmark_note"]:
         L += ["", "_%s_" % m["benchmark_note"]]
+    L += secrets_section(m["secrets"])
     L += ["", "## Detailed findings for engineers", ""]
     for a in m["areas"]:
         L += [

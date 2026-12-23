@@ -14,7 +14,7 @@ How well does this repository constrain and verify an AI coding agent's work wit
 
 ## Rules you must follow
 
-1. **The scripts measure and score. You explain.** Every score, grade, yes/partial/no answer, top risk and fix comes from `scripts/collect_stats.py`. Never compute, adjust or override them.
+1. **The scripts measure and score. You explain.** Every score, grade, headline answer, top risk and fix comes from `scripts/collect_stats.py`. Never compute, adjust or override them.
 2. **Do not invent findings.** Every claim you write must come from the JSON or from a file you opened. Cite the JSON field, for example `(scores.areas[tests])`.
 3. **Say "not measured" instead of guessing.** If the JSON lists something under `not_measured`, or a value is missing, write "not measured".
 4. **Stay read-only.** Only read files and run read-only git commands. No installs, builds, formatters with write flags, commits, pushes or network calls.
@@ -45,10 +45,10 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/collect_stats.py" . --out /tmp/ai-readiness
 
 | JSON field | What it holds |
 | --- | --- |
-| `scores.headline_questions` | Three headline questions, yes / partial / no, with evidence |
+| `scores.headline_questions` | Three headline questions, yes / partial / not tested / no, with evidence |
 | `scores.areas` | 12 areas, 0-3 each, with `kind`, checks (each with a stable `id`), evidence, gaps and `not_measured` |
-| `scores.overall_score_out_of_100`, `grade`, `enforcement_score_out_of_100` | Overall score, grade, and the score from deterministic checks only |
-| `scores.top_risks` | The three weakest areas in plain words: the risk, what it means for shipping speed and for breakage |
+| `scores.overall_score_out_of_100`, `grade`, `enforcement_score_out_of_100` | Overall score, grade, and the score from deterministic checks only. `scores.grade_cap_reason` says why a grade was capped |
+| `scores.top_risks` | The three worst problems in plain words, measured ones first: the risk, what it means for shipping speed and for breakage |
 | `scores.fix_plan` | Every failed check with a ready-to-paste fix (file, snippet) from a fixed library keyed by check id |
 | `scores.gaps_ranked` | Gaps phrased as what the agent can break without anything catching it, enforcement first |
 | `agent_constraints.code_hygiene` | Dead-code, unused-dependency, duplication and complexity tools: configured, in PR CI, in hooks, allowed to fail, and the optional `knip_run` |
@@ -56,10 +56,10 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/collect_stats.py" . --out /tmp/ai-readiness
 | `agent_constraints.ci_gates` | CI files, pull-request triggers, gate steps allowed to fail, and informational (reporting) steps |
 | `evolvability_fitness_functions.agent_hooks` | Agent hooks committed in the repo; user-level hooks can't be seen |
 | `generated_files`, `delivery.source_only` | Generated files excluded from size and commit stats, and the source-only commit numbers |
-| `hotspots.*`, `code_health.possible_committed_secrets` | Most-changed and largest files; possible secrets (paths only) |
+| `hotspots.*`, `code_health.possible_committed_secrets` | Most-changed and largest files; possible secrets (paths only, each marked `likely` or `review`) |
 
 ### 4. Spot-check, read-only
-Open the files the JSON points to: agent instruction files, ADRs, CI workflows, the top hotspots. If an architecture or hygiene check runs only on a schedule or is allowed to fail, say it does not block pull requests. Use source-only commit numbers when generated files were excluded. If what you see contradicts the JSON, write both in a spot-check note and do not change the score. Tests are not run: write "not measured".
+Open the files the JSON points to: agent instruction files, ADRs, CI workflows, the top hotspots. If an architecture or hygiene check runs only on a schedule or is allowed to fail, say it does not block pull requests. Use source-only commit numbers when generated files were excluded. If what you see contradicts the JSON, write both in a spot-check note and do not change the score. Tests are not run: write "not measured". The app is not started: never say it runs. Possible secrets are found by pattern: call them possible, never confirmed.
 
 ### 5. Write your explanations
 Write `/tmp/ai-readiness-notes.json`. Every field is optional; the reports are complete without it. Keep each note short, plain, and cite JSON fields. See [report-template.md](report-template.md).

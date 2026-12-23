@@ -31,7 +31,13 @@ def load(name):
         return json.load(fh)
 
 
+# Built at run time so this repository never holds a string that looks like a real key.
+PLACEHOLDERS = {"@@FAKE_AWS_KEY@@": "AKIA" + "QWERTYUIOPASDFGH", "@@FAKE_SECRET@@": "QWERTYUIOP" * 3}
+
+
 def _write(dest, rel, text, append=False):
+    for name, value in PLACEHOLDERS.items():
+        text = text.replace(name, value)
     path = os.path.join(dest, rel)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "a" if append else "w") as fh:

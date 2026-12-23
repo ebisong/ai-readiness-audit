@@ -108,6 +108,9 @@ def classify_allow_failure(repo, ci_files):
                 "flag": "continue-on-error" if st["continue_on_error"] else "allow_failure",
             }
             run_wo_read = "\n".join(l for l in st["run"].splitlines() if not re.match(r"^\s*read\b", l))
+            # A quoted name such as "prod-build-main" is data, not a build command.
+            run_wo_read = re.sub(r"\$\{\{.*?\}\}", "", run_wo_read)
+            run_wo_read = re.sub(r"""(["'])[^"'\s]*\1""", "", run_wo_read)
             if REPORT_RE.search(desc) and not GATE_CMD_RE.search(run_wo_read):
                 entry["reason"] = "reporting step (issues, comments, reports)"
                 info.append(entry)

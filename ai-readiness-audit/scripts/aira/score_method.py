@@ -1,7 +1,8 @@
 """ai-readiness-audit helper: the method rubric (12 areas), headline questions and ranked gaps."""
 
 from .checks import build_area
-from .fixes import fix_plan, top_risks
+from .fixes import fix_plan
+from .risks import top_risks
 
 
 def score_method(d, base):
@@ -248,7 +249,7 @@ def score_method(d, base):
     seeds_or_docs = bool(E["seed_data"] or E["readme_has_setup_section"] or E["tool_version_files"])
     area(
         "environment",
-        "Runnable development environment",
+        "Development environment setup files",
         "environment",
         [
             (
@@ -333,14 +334,16 @@ def score_method(d, base):
 
     # headline questions
     role_signal = has_roles or len(roles) >= 2
-    if has_instr and role_signal and (cmds_named or bool(d["agent_constraints"]["agent_instructions"]["mentions_tests_must_pass"])):
+    has_tests = d["tests"]["test_files"] > 0
+    if has_tests and has_instr and role_signal and (cmds_named or bool(d["agent_constraints"]["agent_instructions"]["mentions_tests_must_pass"])):
         q1 = "yes"
     elif has_instr or role_signal:
         q1 = "partial"
     else:
         q1 = "no"
     env_count = sum([container, runner, envx, seeds_or_docs])
-    q2 = "yes" if env_count >= 3 else "partial" if env_count >= 1 else "no"
+    # The audit never starts the app, so setup files alone can't earn a "yes".
+    q2 = "not tested" if env_count >= 3 else "partial" if env_count >= 1 else "no"
     ci = d["agent_constraints"]["ci_gates"]
     q3 = "partial" if ci["ci_files"] else "no"
     headline = [
@@ -388,6 +391,10 @@ def score_method(d, base):
     max_total = 3 * len(scored)
     pct = int(round(100.0 * total / max_total)) if max_total else None
     grade = None if pct is None else ("A" if pct >= 85 else "B" if pct >= 70 else "C" if pct >= 55 else "D" if pct >= 40 else "F")
+    grade_cap = None
+    if not has_tests and d["tests"]["source_code_files"] and grade in ("A", "B", "C"):
+        grade = "D"
+        grade_cap = "Grade capped at D because there are no automated tests."
     enf = [a for a in scored if a["kind"] == "enforcement"]
     enf_pct = int(round(100.0 * sum(a["score"] for a in enf) / (3 * len(enf)))) if enf else None
     gaps = []
@@ -395,6 +402,10 @@ def score_method(d, base):
     for a in sorted(scored, key=lambda a: (order.get(a["kind"], 9), a["score"])):
         for fc in a["failed_checks"]:
             gaps.append({"area": a["name"], "area_key": a["key"], "kind": a["kind"], "check_id": fc["id"], "gap": fc["gap"]})
+    risks = top_risks(d, areas)
+    # The fix plan starts with the top risks, so the two parts of the report agree.
+    first = [r["evidence_check_id"] for r in risks]
+    gaps.sort(key=lambda g: first.index(g["check_id"]) if g["check_id"] in first else len(first))
     return {
         "headline_questions": headline,
         "areas": areas,
@@ -402,11 +413,12 @@ def score_method(d, base):
         "max_points": max_total,
         "overall_score_out_of_100": pct,
         "grade": grade,
+        "grade_cap_reason": grade_cap,
         "enforcement_score_out_of_100": enf_pct,
         "areas_not_measured": [a["name"] for a in areas if a["score"] is None],
         "machine_verified_summary": "The overall score is the share of measured points in place. The enforcement score counts only deterministic checks (architecture enforcement, proof the guard works, tests, static checks, code hygiene guards, hooks and CI gates). Guidance areas (agent briefs, ADRs, specs) are reported separately and never count as enforcement.",
         "gaps_ranked": gaps,
-        "top_risks": top_risks(areas),
+        "top_risks": risks,
         "fix_plan": fix_plan(gaps, d),
-        "scoring_rules": "Each area scores 0-3 from fixed checks (checks[].points), capped at 3. Overall = round(100 * points / max points), excluding areas marked not measured. Grades: A>=85, B>=70, C>=55, D>=40, F<40. Headline answers: yes / partial / no.",
+        "scoring_rules": "Each area scores 0-3 from fixed checks (checks[].points), capped at 3. Overall = round(100 * points / max points), excluding areas marked not measured. Grades: A>=85, B>=70, C>=55, D>=40, F<40. With no automated tests the grade is at most D. Headline answers: yes / partial / not tested / no.",
     }

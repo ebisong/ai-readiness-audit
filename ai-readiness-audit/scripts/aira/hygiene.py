@@ -267,10 +267,3 @@ def hygiene_signals(repo, files, fset, ci_files):
         "note": "Traced from CI run steps and hook files through package scripts, make targets and repo-local files. "
         "Lint rules only count when set to error, because warnings don't fail the build. Whether the tools pass today is not measured unless knip was run with permission.",
     }
-
-
-def expanded_ci_text(repo, files, fset, ci_files):
-    """{ci file: its text plus every package script, make recipe and repo-local file its commands run}."""
-    scripts = load_package_scripts(repo, files)
-    recipes = makefile_recipes(repo, fset)
-    return {wf: "\n".join(_expand(repo, fset, read_text(repo, wf) or "", scripts, recipes)) for wf in ci_files}

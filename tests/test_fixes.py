@@ -3,7 +3,8 @@
 import unittest
 
 from aira.checks import CHECK_IDS, build_area
-from aira.fixes import FIXES, RISKS, fix_plan, pick, top_risks
+from aira.fixes import FIXES, RISKS, fix_plan, pick
+from aira.risks import missing_guard_risks
 
 FINAL_AREAS = [
     "agent_harness",
@@ -43,7 +44,7 @@ class FixLibrary(unittest.TestCase):
         b = build_area(
             "context_size", "Context", [(1, True, "e")] * 2 + [(1, False, "e")] * 2, [(True, "x")] * 2 + [(False, "long"), (False, "deep")], kind="context"
         )
-        risks = top_risks([b, a])
+        risks = missing_guard_risks([b, a])
         self.assertEqual([r["area_key"] for r in risks], ["gates", "context_size"])
         gaps = [{"area": "Gates", "area_key": "gates", "kind": "enforcement", "check_id": "gates.ci", "gap": "g0"}] * 2
         plan = fix_plan(gaps, {"agent_constraints": {"languages_detected": ["python"]}})

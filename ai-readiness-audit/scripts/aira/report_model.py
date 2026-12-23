@@ -19,7 +19,7 @@ CTA_SITE = "https://bisongventures.com"
 CTA_LINKEDIN = "https://www.linkedin.com/in/ebanbisong/"
 
 
-RAG = {"yes": "green", "partial": "amber", "no": "red"}
+RAG = {"yes": "green", "partial": "amber", "not tested": "amber", "no": "red"}
 
 
 HEADLINES = [
@@ -27,15 +27,15 @@ HEADLINES = [
         "Do your AI agents know their job and how to check their own work?",
         {
             "yes": "Yes. Agents get written instructions, role briefs (a short job description per agent role) and the commands that check their work.",
-            "partial": "Partly. Some agent instructions exist, but role briefs or the commands that check the work are missing.",
+            "partial": "Partly. Some agent instructions exist, but role briefs, the commands that check the work, or the tests themselves are missing.",
             "no": "No. Agents get no repo-specific instructions, so they guess how this codebase works.",
         },
     ),
     (
         "Can the app be started the same way on any machine?",
         {
-            "yes": "Yes. The repo has what it needs to start the app the same way each time.",
-            "partial": "Partly. Some setup exists, but a new engineer or agent would still fill gaps by hand.",
+            "not tested": "Not tested. Setup files were found, but this audit never starts the app. Ask an engineer to start it from a fresh copy of the code.",
+            "partial": "Not fully, and not tested. Some setup files are missing, and this audit never starts the app.",
             "no": "No. Nothing in the repo shows how to start the app.",
         },
     ),
@@ -68,7 +68,7 @@ AREA_PLAIN = {
     "static_checks": "Linters (style and bug-pattern checkers), formatters and strict type checks.",
     "code_hygiene_guards": "Checks that fail when unused code, unused packages, copies or overly complex code are added.",
     "gates": "Checks that run before a commit (hooks) and on every pull request (CI), and can't be skipped.",
-    "environment": "Everything needed to start the app the same way on any machine.",
+    "environment": "Files that help start the app the same way on any machine. This audit never starts the app.",
     "context_size": "Small files and a clear folder layout, so an agent reads less to make a change.",
     "specs_decisions": "README, decision records and templates that pin down intent.",
     "change_review": "Small commits linked to reviewed pull requests.",
@@ -83,6 +83,24 @@ def load_json(path):
 def load_benchmarks(skill_dir):
     p = os.path.join(skill_dir, "benchmarks.json")
     return load_json(p) if os.path.exists(p) else {"benchmarks": []}
+
+
+def secrets_view(d, limit=20):
+    """Paths and line numbers of possible secrets, likely ones first. The JSON never holds a value."""
+    hits = d["code_health"]["possible_committed_secrets"]
+    shown = [h for h in hits if not h["in_test_file"]]
+    rows = []
+    for h in shown[:limit]:
+        where = h["path"] + (":%d" % h["line"] if h["line"] else "")
+        rows.append({"where": where, "kind": h["kind"], "likely": h["confidence"] == "likely"})
+    return {
+        "rows": rows,
+        "hidden": len(shown) - len(rows),
+        "in_tests": len(hits) - len(shown),
+        "note": "Found by pattern, so some may be false alarms. Values are never shown."
+        if hits
+        else "None found by pattern. That is not proof there are none.",
+    }
 
 
 def build_model(d, explanations=None, benchmarks=None, note=None):
@@ -106,7 +124,9 @@ def build_model(d, explanations=None, benchmarks=None, note=None):
     weeks = [("Week 1", plan[0:3]), ("Week 2", plan[3:6]), ("Week 3", plan[6:9]), ("Week 4 and later", plan[9:])]
     first = []
     for r in s.get("top_risks", []):
-        item = next((p for p in plan if p["area_key"] == r["area_key"]), None)
+        item = next((p for p in plan if p["check_id"] == r["evidence_check_id"]), None)
+        if r.get("first_step"):
+            item = {"check_id": r["evidence_check_id"], "title": r["first_step"], "area": r["area"]}
         if item:
             first.append(item)
     first = first or plan[:3]
@@ -125,10 +145,11 @@ def build_model(d, explanations=None, benchmarks=None, note=None):
         "enforcement": s["enforcement_score_out_of_100"],
         "points": s["total_points"],
         "max_points": s["max_points"],
-        "verdict": VERDICT.get(s["grade"] or "", ""),
+        "verdict": " ".join(filter(None, [VERDICT.get(s["grade"] or "", ""), s.get("grade_cap_reason")])),
         "headlines": headlines,
         "risks": s.get("top_risks", []),
         "areas": areas,
+        "secrets": secrets_view(d),
         "plan": plan,
         "first": first,
         "weeks": [(w, items) for w, items in weeks if items],

@@ -102,7 +102,9 @@ def workflow_steps(path, text):
                 l2 = lines[i]
                 s2 = l2.strip()
                 i2 = indent_of(l2)
-                if s2 and not s2.startswith("#") and i2 <= steps_indent:
+                # YAML allows the list items to sit at the same indent as "steps:".
+                ended = i2 < steps_indent or (i2 == steps_indent and not s2.startswith("- "))
+                if s2 and not s2.startswith("#") and ended:
                     break
                 is_item = bool(re.match(r"^\s*-\s+", l2)) and (item_indent is None or i2 == item_indent)
                 if is_item:

@@ -8,8 +8,9 @@ Both reports are produced by `scripts/render_report.py` from the measured JSON. 
 2. **Scores by area:** all 12 areas with a plain description and score.
 3. **Fix plan with ready-to-paste fixes:** every failed check in order, grouped into weeks, each with the file to create or change and a snippet.
 4. **How this compares:** this repository next to expressjs/express, honojs/hono and the synthetic well-guarded fixture, all measured with the same helper version.
-5. **Detailed findings for engineers:** each check, met or not, with its evidence and id, plus "not measured" items and your notes.
-6. **Trust line and closing offer.**
+5. **Possible committed secrets:** paths and line numbers, likely ones first. Never a value.
+6. **Detailed findings for engineers:** each check, met or not, with its evidence and id, plus "not measured" items and your notes.
+7. **Trust line and closing offer.**
 
 The Markdown report has the same content in the same order, for engineers and agents.
 

@@ -1,4 +1,4 @@
-"""ai-readiness-audit helper: top risks and the fix plan, chosen deterministically from failed check ids.
+"""ai-readiness-audit helper: risk text and the fix plan, chosen deterministically from failed check ids.
 
 The text and snippets come from fixed libraries (fix_library_*.py),
 so the same failed checks always give the same plan.
@@ -64,7 +64,7 @@ RISKS = {
         "A broken guard lets the exact mistakes it was meant to stop go through.",
     ),
     "environment": (
-        "The app can't be started the same way on every machine.",
+        "The setup files needed to start the app the same way everywhere are incomplete.",
         "A new engineer or AI agent loses hours rediscovering setup before doing real work.",
         "Agents test against a different setup than production, so problems slip through.",
     ),
@@ -94,29 +94,6 @@ RISKS = {
         "Changes drift from what the product is meant to do.",
     ),
 }
-
-
-def top_risks(areas):
-    """The three weakest areas (lowest score, then enforcement first), each with its first failed check."""
-    weak = [a for a in areas if a["score"] is not None and a["score"] < 3 and a["key"] in RISKS and a.get("failed_checks")]
-    weak.sort(key=lambda a: (a["score"], KIND_ORDER.get(a.get("kind"), 9), AREA_ORDER.index(a["key"])))
-    out = []
-    for a in weak[:3]:
-        title, speed, breakage = RISKS[a["key"]]
-        out.append(
-            {
-                "area_key": a["key"],
-                "area": a["name"],
-                "score": a["score"],
-                "max": a["max"],
-                "risk": title,
-                "shipping_speed": speed,
-                "breakage": breakage,
-                "evidence_check_id": a["failed_checks"][0]["id"],
-                "evidence": a["failed_checks"][0]["gap"],
-            }
-        )
-    return out
 
 
 def ecosystem(d):
