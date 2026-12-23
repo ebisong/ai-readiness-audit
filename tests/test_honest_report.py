@@ -4,7 +4,7 @@ import copy
 import unittest
 
 from aira.render_html import render_html
-from aira.render_md import render_md
+from aira.render_md import plain, render_md
 from aira.report_model import build_model
 from aira.risks import measured_risks
 
@@ -80,6 +80,9 @@ class Secrets(unittest.TestCase):
         self.assertIn("docs/a'&lt;b&gt;\\[x\\](y).txt", render_md(m))
         self.assertNotIn("a`<b>", render_html(m))
 
+    def test_escapes_in_a_file_name_cannot_undo_the_escaping(self):
+        self.assertEqual(plain("a\\[x](y)|*"), "a\\\\\\[x\\](y)\\|\\*")
+
     def test_a_key_in_source_is_the_top_risk(self):
         self.assertEqual(risk_ids(self.d)[0], "secrets.keys")
 
@@ -120,7 +123,7 @@ class CiClaims(unittest.TestCase):
 
     def test_clearing_a_build_cache_is_not_a_check_allowed_to_fail(self):
         ci = measure("f8-secrets-hotspot")["agent_constraints"]["ci_gates"]
-        self.assertEqual([e["location"] for e in ci["allowed_to_fail_gate_steps"]], [".github/workflows/quoted.yml:8"])
+        self.assertEqual([e["location"] for e in ci["allowed_to_fail_gate_steps"]], [".github/workflows/%s.yml:8" % n for n in ("piggyback", "quoted")])
 
 
 if __name__ == "__main__":

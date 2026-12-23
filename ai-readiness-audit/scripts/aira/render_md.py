@@ -1,5 +1,7 @@
 """ai-readiness-audit helper: render the report model as Markdown for engineers and agents."""
 
+import re
+
 ICON = {"green": "GREEN", "amber": "AMBER", "red": "RED"}
 
 
@@ -10,7 +12,7 @@ def plain(text):
     """Text from the audited repository, such as a file name, can't add markup or new lines to the report."""
     text = "".join(c if c.isprintable() else " " for c in str(text)).replace("`", "'")
     text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    return text.replace("[", "\\[").replace("]", "\\]")
+    return re.sub(r"([\\\[\]*|~!])", r"\\\1", text)
 
 
 def fence(lang, text):
