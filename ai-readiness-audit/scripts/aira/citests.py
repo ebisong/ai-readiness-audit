@@ -127,7 +127,7 @@ class _Tracer:
             return False
         name, rest = program_name(words), words[1:]
         # bash -c "...", also as -lc or -ceu
-        flag = next((i for i, w in enumerate(rest[:-1]) if re.match(r"^-[a-z]*c[a-z]*$", w)), None) if name in SHELLS else None
+        flag = next((i for i, w in enumerate(rest[:-1]) if re.match(r"^-[abd-z]*c[a-z]*$", w)), None) if name in SHELLS else None
         if flag is not None:
             return self.runs_tests(rest[flag + 1])
         if name == "concurrently":

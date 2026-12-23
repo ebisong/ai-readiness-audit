@@ -14,6 +14,7 @@ from tests.test_ci_tests_detection import CI, STEP, runs_tests, step
 SOFT = "jobs:\n  a:\n    steps:\n      - name: x\n        continue-on-error: true\n        run: %s\n"
 HOSTILE = {
     "many flags": (CI, STEP % ("          go " + "-a " * 200)),
+    "one very long shell flag": (CI, STEP % ("          bash -" + "c" * 900000 + "1 x")),
     "nested containers": (CI, STEP % ("          docker run " + "sh " * 200)),
     "nested wrappers": (CI, STEP % ("          x " + "-- x " * 3000)),
     "open expressions": (CI, STEP % ("          " + "${{" * 100000)),
