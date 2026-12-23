@@ -50,7 +50,7 @@ GATE_CMD_RE = re.compile(
 )
 
 
-CACHE_CMD_RE = re.compile(r"\bgh (actions-)?cache (delete|list)\b(?:(?!\$\()[^|&;`\n])*")
+CACHE_CMD_RE = re.compile(r"\bgh (actions-)?cache (delete|list)\b(?:\$\{\{.*?\}\}|(?!\$\(|[<>]\()[^|&;`\n])*")
 
 
 REPORT_RE = re.compile(
@@ -112,7 +112,7 @@ def classify_allow_failure(repo, ci_files):
             }
             run_wo_read = "\n".join(l for l in st["run"].splitlines() if not re.match(r"^\s*read\b", l))
             # Clearing a cache checks nothing, whatever the cache is called. Anything else on the line still counts.
-            run_wo_read = CACHE_CMD_RE.sub("", re.sub(r"\$\{\{.*?\}\}", "", run_wo_read))
+            run_wo_read = CACHE_CMD_RE.sub("", run_wo_read)
             if REPORT_RE.search(desc) and not GATE_CMD_RE.search(run_wo_read):
                 entry["reason"] = "reporting step (issues, comments, reports)"
                 info.append(entry)

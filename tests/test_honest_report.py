@@ -123,7 +123,10 @@ class CiClaims(unittest.TestCase):
 
     def test_clearing_a_build_cache_is_not_a_check_allowed_to_fail(self):
         ci = measure("f8-secrets-hotspot")["agent_constraints"]["ci_gates"]
-        self.assertEqual([e["location"] for e in ci["allowed_to_fail_gate_steps"]], [".github/workflows/%s.yml:8" % n for n in ("piggyback", "quoted")])
+        self.assertEqual(
+            [e["location"] for e in ci["allowed_to_fail_gate_steps"]],
+            [".github/workflows/%s.yml:8" % n for n in ("expression", "piggyback", "quoted", "substitution")],
+        )
 
 
 if __name__ == "__main__":
