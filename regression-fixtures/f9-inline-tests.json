@@ -1,0 +1,16 @@
+{
+  "description": "Rust keeps unit tests in the same file as the code. They count as tests for the area, the grade, the first headline and the risks. helper 4.1.0.",
+  "files": {
+    "Cargo.toml": "[package]\nname = \"f9\"\nversion = \"0.1.0\"\n",
+    "README.md": "# f9\n",
+    "AGENTS.md": "Run `cargo test`. Tests must pass.\nThe reviewer checks the builder's work.\n",
+    "src/lib.rs": "pub fn total(price: u32, qty: u32) -> u32 {\n    price * qty\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn multiplies() {\n        assert_eq!(total(2, 3), 6);\n    }\n\n    #[test]\n    fn zero_quantity_is_free() {\n        assert_eq!(total(2, 0), 0);\n    }\n}\n",
+    "src/helper.rs": "#[cfg(test)]\nuse std::fmt;\n\npub fn noop() {}\n",
+    ".github/workflows/ci.yml": "on:\n  pull_request:\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: cargo test --all\n"
+  },
+  "history": [
+    {
+      "message": "feat: totals (#1)"
+    }
+  ]
+}

@@ -39,7 +39,7 @@ def onepager(m):
     risks = (
         "".join(
             '<div class="risk"><h4>%d. %s</h4><p><span class="lbl">Shipping speed:</span> %s</p>'
-            '<p><span class="lbl">Breakage:</span> %s</p><p class="kind">Evidence: %s (%s, %s/%s)</p></div>'
+            '<p><span class="lbl">Breakage:</span> %s</p><p class="kind">Evidence: %s (%s%s)</p></div>'
             % (
                 i + 1,
                 e(r["risk"]),
@@ -47,8 +47,7 @@ def onepager(m):
                 e(r["breakage"]),
                 e(r["evidence"]),
                 e(r["area"]),
-                r["score"],
-                r["max"],
+                "" if r["score"] is None else ", %s/%s" % (r["score"], r["max"]),
             )
             for i, r in enumerate(m["risks"])
         )
@@ -126,6 +125,13 @@ def fix_plan_section(m):
     return "".join(out)
 
 
+def secrets_section(s):
+    rows = ["<li><b>%s</b>: <code>%s</code> (%s)</li>" % ("Likely" if r["likely"] else "Worth a look", e(r["where"]), e(r["kind"])) for r in s["rows"]]
+    if s["hidden"]:
+        rows.append("<li>and %d more in the JSON</li>" % s["hidden"])
+    return '<section><h2>Possible committed secrets</h2><p class="sub">%s</p><ul>%s</ul></section>' % (e(s["note"]), "".join(rows))
+
+
 def findings(m):
     out = ['<section><h2>Detailed findings for engineers</h2><p class="sub">Each check, whether it was met, and the evidence the script found.</p>']
     for a in m["areas"]:
@@ -166,7 +172,7 @@ def render_html(m):
         e(m["commits_analyzed"]),
         e(m["helper_version"]),
     )
-    body = "".join([onepager(m), area_table(m), fix_plan_section(m), compare(m), findings(m)])
+    body = "".join([onepager(m), area_table(m), fix_plan_section(m), compare(m), secrets_section(m["secrets"]), findings(m)])
     return """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI readiness report: %s</title><style>%s</style></head><body>

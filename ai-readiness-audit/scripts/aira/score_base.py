@@ -24,7 +24,9 @@ def score_constraints(d, extra):
     has_tests = T["test_files"] > 0
     ratio = T["test_to_source_line_ratio"] or 0
     has_cmd = any(v for v in T["test_commands_or_config"].values())
-    ci_tests = bool(T["ci_files_mentioning_tests"])
+    # A command or a CI step that runs no tests checks nothing, so it earns nothing.
+    has_cmd = has_cmd and has_tests
+    ci_tests = has_tests and bool(T["ci_files_mentioning_tests"])
     area(
         "tests",
         "Tests an agent can run and must pass",
@@ -35,12 +37,12 @@ def score_constraints(d, extra):
                 has_cmd,
                 "test command/config: %s" % (json.dumps(T["test_commands_or_config"]) if T["test_commands_or_config"] else "none found"),
             ),
-            (1, ci_tests, "CI files that mention tests: %s" % (", ".join(T["ci_files_mentioning_tests"]) or "none")),
+            (1, ci_tests, "CI files that run tests: %s" % (", ".join(T["ci_files_mentioning_tests"]) or "none")),
             (1, ratio >= 0.5, "test-to-source line ratio: %s" % T["test_to_source_line_ratio"]),
         ],
         [
             (has_tests, "The agent can change behaviour and no automated test exists to catch a regression."),
-            (has_cmd, "There is no single documented test command, so the agent cannot reliably check its own work."),
+            (has_cmd, "There is no single command that runs real tests, so the agent cannot reliably check its own work."),
             (ci_tests, "The agent can open a change that breaks existing behaviour and CI would not catch it."),
             (
                 ratio >= 0.5,

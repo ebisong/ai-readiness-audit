@@ -29,7 +29,7 @@ h3{margin:18px 0 6px;font-size:16px;color:var(--navy2)}
 .verdict{font-size:17px;font-weight:600;margin:0 0 12px}
 .q{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
 .q:first-of-type{border-top:0}
-.pill{flex:0 0 76px;text-align:center;border-radius:12px;padding:3px 0;font-size:12px;font-weight:700;
+.pill{flex:0 0 96px;text-align:center;border-radius:12px;padding:3px 0;font-size:12px;font-weight:700;
 text-transform:uppercase;color:#fff}
 .green{background:var(--green)}.amber{background:var(--amber)}.red{background:var(--red)}
 .q b{display:block}

@@ -4,7 +4,7 @@ import os
 import re
 import subprocess
 
-VERSION = "4.0.0"
+VERSION = "4.1.0"
 
 
 SKIP_DIRS = {

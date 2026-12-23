@@ -8,11 +8,13 @@ from datetime import datetime, timezone
 
 from .agent_hooks import agent_hooks_detail
 from .ciparse import parse_ci_gates
+from .citests import ci_files_running_tests
 from .citrace import trace_architecture_checks
 from .common import CODE_EXT, GENERATED_RE, VERSION, ext, is_skipped, is_test, line_count, list_files, product_filter, read_text, repo_identity, run_git
 from .generated import detect_generated
 from .gitstats import churn_and_coupling, delivery_stats, git_info, recent_fix_commits, source_only_commit_stats
-from .hygiene import expanded_ci_text, hygiene_signals
+from .hygiene import hygiene_signals
+from .inlinetests import inline_test_lines
 from .knip_run import run_knip
 from .method_signals import boundary_policy_signals, context_size_signals, enforcement_signals, guard_proof_signals
 from .repo_docs import ai_setup_signals, code_health_signals, docs_signals
@@ -51,8 +53,11 @@ def _collect_raw(repo, max_commits, knip=False):  # noqa: C901 - legacy collecto
 
     test_files = [f for f in files if is_test(f)]
     src_files = [f for f in sizes if not is_test(f)]
-    src_loc = sum(sizes[f] for f in src_files)
-    test_loc = sum(sizes[f] for f in test_files if f in sizes)
+    inline_tests = {f: n for f, n in ((f, inline_test_lines(f, texts[f])) for f in src_files) if n}
+    inline_loc = sum(inline_tests.values())
+    src_loc = sum(sizes[f] for f in src_files) - inline_loc
+    test_loc = sum(sizes[f] for f in test_files if f in sizes) + inline_loc
+    test_files += sorted(inline_tests)
 
     ci_files = [
         f
@@ -63,11 +68,7 @@ def _collect_raw(repo, max_commits, knip=False):  # noqa: C901 - legacy collecto
             f,
         )
     ]
-    ci_runs_tests = []
-    ci_expanded = expanded_ci_text(repo, files, fset, ci_files)  # CI text plus the scripts and files it runs
-    for f in ci_files:
-        if re.search(r"(?i)\b(test|tests|pytest|unittest|jest|vitest|rspec|phpunit|go test|cargo test|mocha|playwright|cypress)\b", ci_expanded[f]):
-            ci_runs_tests.append(f)
+    ci_runs_tests = ci_files_running_tests(repo, files, fset, ci_files)
 
     test_cmds = {}
     pkg = read_text(repo, "package.json") if "package.json" in fset else None
@@ -279,6 +280,7 @@ def _collect_raw(repo, max_commits, knip=False):  # noqa: C901 - legacy collecto
         "tests": {
             "test_files": len(test_files),
             "test_file_examples": test_files[:15],
+            "files_with_inline_tests": sorted(inline_tests)[:15],
             "source_code_files": len(src_files),
             "source_lines": src_loc,
             "test_lines": test_loc,

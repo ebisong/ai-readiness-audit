@@ -1,8 +1,8 @@
 # AI-readiness report: expressjs/express
 
-_Commit 43fca52d28a4 (2026-11-03), 216 files, 500 commits analysed, helper 4.0.0. Runs entirely on your machine. No code leaves it._
+_Commit 43fca52d28a4 (2026-11-03), 216 files, 500 commits analysed, helper 4.1.0. Runs entirely on your machine. No code leaves it._
 
-**Sample report: the public expressjs/express repository, measured with helper 4.0.0. Notes labelled Claude's were written for this sample.**
+**Sample report: the public expressjs/express repository, measured with helper 4.1.0. Notes labelled Claude's were written for this sample.**
 
 ## One-page summary
 
@@ -15,29 +15,29 @@ Important parts of an AI agent's work here are checked only by people, if at all
 | Question | Answer | What it means |
 | --- | --- | --- |
 | Do your AI agents know their job and how to check their own work? | **no** (RED) | No. Agents get no repo-specific instructions, so they guess how this codebase works. |
-| Can the app be started the same way on any machine? | **partial** (AMBER) | Partly. Some setup exists, but a new engineer or agent would still fill gaps by hand. |
+| Can the app be started the same way on any machine? | **partial** (AMBER) | Not fully, and not tested. Some setup files are missing, and this audit never starts the app. |
 | Do automatic checks run on every change (CI)? | **partial** (AMBER) | Partly. CI (continuous integration: checks that run on every change) exists. Whether it must pass before a merge is a GitHub setting this audit can't see. |
 
 ### Top 3 risks
 
-1. **No automatic check keeps the parts of the system separate.**
+1. **A very large file keeps being changed, so a lot of the work runs through one place.**
+   - Shipping speed: People and AI agents have to read all of it for each change, and they get in each other's way.
+   - Breakage: A mistake in this file can affect many features at once.
+   - Evidence: lib/response.js has 1050 lines and changed in 45 of the last 500 commits. (Context reduction: file-size budgets and folder structure, 1/3, check context.hotspot)
+2. **No automatic check keeps the parts of the system separate.**
    - Shipping speed: Parts become tangled, so each change touches more code and takes longer.
    - Breakage: An AI agent can wire parts together that should stay apart, and the damage spreads.
    - Evidence: The agent can add imports across subsystem boundaries, or reach storage or production adapters indirectly, and nothing catches it. (Deterministic architecture enforcement, 0/3, check arch.check_exists)
-2. **Nothing stops unused code, unused packages or overly complex functions from piling up.**
+3. **Nothing stops unused code, unused packages or overly complex functions from piling up.**
    - Shipping speed: Every agent session adds a little clutter, and the codebase slowly gets harder and slower to change.
    - Breakage: Unused packages and copied code hide bugs and widen the security surface.
    - Evidence: No dead-code, unused-dependency, duplication or complexity tool is set up, so an agent can leave unused code and copies behind and nothing notices. (Code hygiene guards (dead code, unused dependencies, duplication, complexity), 0/3, check hygiene.tool)
-3. **The automatic checks have no tests of their own (no proof they catch what they should).**
-   - Shipping speed: Teams trust checks that may have quietly stopped working, and find out late.
-   - Breakage: A broken guard lets the exact mistakes it was meant to stop go through.
-   - Evidence: Nothing tests the checks themselves, so a guard that silently stopped working would go unnoticed. (Proof the guard works (tests of the checks), 0/3, check proof.tests_of_checks)
 
 ### Do these first
 
-1. Add a deterministic boundary check (Deterministic architecture enforcement)
-2. Add a dead-code and unused-dependency check (Code hygiene guards (dead code, unused dependencies, duplication, complexity))
-3. Test that the boundary check fails when it should (Proof the guard works (tests of the checks))
+1. Split lib/response.js into smaller files (Context reduction: file-size budgets and folder structure)
+2. Add a deterministic boundary check (Deterministic architecture enforcement)
+3. Add a dead-code and unused-dependency check (Code hygiene guards (dead code, unused dependencies, duplication, complexity))
 
 ## Scores by area
 
@@ -51,7 +51,7 @@ Important parts of an AI agent's work here are checked only by people, if at all
 | Linters, formatters and strict type checks | Linters (style and bug-pattern checkers), formatters and strict type checks. | enforcement | 3/3 |
 | Pre-commit hooks and CI gates | Checks that run before a commit (hooks) and on every pull request (CI), and can't be skipped. | enforcement | 3/3 |
 | Code hygiene guards (dead code, unused dependencies, duplication, complexity) | Checks that fail when unused code, unused packages, copies or overly complex code are added. | enforcement | 0/3 |
-| Runnable development environment | Everything needed to start the app the same way on any machine. | environment | 1/3 |
+| Development environment setup files | Files that help start the app the same way on any machine. This audit never starts the app. | environment | 1/3 |
 | Context reduction: file-size budgets and folder structure | Small files and a clear folder layout, so an agent reads less to make a change. | context | 1/3 |
 | Specs, docs and ADRs that pin intent | README, decision records and templates that pin down intent. | guidance | 1/3 |
 | Small-change and review discipline | Small commits linked to reviewed pull requests. | process | 3/3 |
@@ -65,6 +65,11 @@ Important parts of an AI agent's work here are checked only by people, if at all
 - Well-guarded fixture (synthetic fixture, measured): 100/100
 
 _Public repos measured with this helper version on the commits shown; the well-guarded fixture is a synthetic repository in regression-fixtures/ built to follow the method, labelled as such._
+
+## Possible committed secrets
+
+None found by pattern. That is not proof there are none.
+
 
 ## Detailed findings for engineers
 
@@ -102,7 +107,7 @@ _Public repos measured with this helper version on the commits shown; the well-g
 
 - [x] test files found: 92 (tests.files)
 - [x] test command/config: {"package.json:scripts.test": "mocha --require test/support/env --reporter spec --check-leaks test/ test/acceptance/"} (tests.command)
-- [x] CI files that mention tests: .github/workflows/ci.yml, .github/workflows/codeql.yml, .github/workflows/legacy.yml (tests.ci)
+- [x] CI files that run tests: .github/workflows/ci.yml, .github/workflows/legacy.yml (tests.ci)
 - [x] test-to-source line ratio: 3.49 (tests.ratio)
 
 > **Claude's explanation of the measured data:** The test command runs mocha and CI runs it on pull requests; the test-to-source line ratio is 3.49 (tests.test_to_source_line_ratio). Tests were not run: not measured.
@@ -134,7 +139,7 @@ _Public repos measured with this helper version on the commits shown; the well-g
 > **Claude's explanation of the measured data:** No dead-code, unused-dependency, duplication or complexity tool was found in CI or hooks (agent_constraints.code_hygiene.tools_configured is empty). The ESLint config has no complexity or max-lines rule set to error.
 
 
-### Runnable development environment (environment): 1/3
+### Development environment setup files (environment): 1/3
 
 - [ ] compose/Dockerfile/devcontainer: none found (env.container)
 - [ ] Makefile/task runner/setup scripts: none found (env.runner)
@@ -163,7 +168,7 @@ _Public repos measured with this helper version on the commits shown; the well-g
 
 - [x] median source lines changed per commit (generated files excluded): 6.0; raw including generated: 6.0 (review.median_size)
 - [x] share of commits over 500 source lines (generated excluded): 0.012; raw including generated: 0.012 (review.large_commits)
-- [x] share of commits linked to a pull request: 0.6 (review.pr_linked)
+- [x] share of commits linked to a pull request: 1.0 (review.pr_linked)
 - [x] share of vague commit messages: 0.0 (review.messages)
 - Not measured: Whether pull requests were actually reviewed and approved (not visible in git history).
 
@@ -193,6 +198,19 @@ module.exports = {
 };
 ```
 
+#### Add a dead-code and unused-dependency check (hygiene.tool)
+
+No dead-code, unused-dependency, duplication or complexity tool is set up, so an agent can leave unused code and copies behind and nothing notices. File: knip.json
+
+```json
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": ["src/index.ts"],
+  "project": ["src/**/*.ts"]
+}
+// npm i -D knip   then add  "knip": "knip"  to package.json scripts
+```
+
 #### Run the boundary check on every pull request (arch.in_ci)
 
 No architecture check runs in CI, so boundary breaks can merge if reviewers miss them. File: .github/workflows/ci.yml
@@ -200,6 +218,8 @@ No architecture check runs in CI, so boundary breaks can merge if reviewers miss
 ```yaml
       - run: npm run arch
 ```
+
+### Week 2
 
 #### Give the agent the boundary check before it finishes (arch.in_local_gate)
 
@@ -214,8 +234,6 @@ No local or agent gate runs the architecture check, so the agent doesn't get fas
   }
 }
 ```
-
-### Week 2
 
 #### One contract test suite for the real and the fake adapter (arch.contract_tests)
 
@@ -255,6 +273,8 @@ it("boundary check fails on a planted forbidden import", () => {
 });
 ```
 
+### Week 3
+
 #### Plant a violation the check must catch (proof.planted_violations)
 
 No planted violations were found, so there is no evidence the guard fails on a forbidden import, a re-export bypass or a fake that breaks its contract. File: test/fixtures/arch-violation/src/core/order.ts
@@ -264,21 +284,6 @@ No planted violations were found, so there is no evidence the guard fails on a f
 import { db } from "../adapters/db";
 
 export const loadOrder = (id: string) => db.query("select * from orders where id = $1", [id]);
-```
-
-### Week 3
-
-#### Add a dead-code and unused-dependency check (hygiene.tool)
-
-No dead-code, unused-dependency, duplication or complexity tool is set up, so an agent can leave unused code and copies behind and nothing notices. File: knip.json
-
-```json
-{
-  "$schema": "https://unpkg.com/knip@5/schema.json",
-  "entry": ["src/index.ts"],
-  "project": ["src/**/*.ts"]
-}
-// npm i -D knip   then add  "knip": "knip"  to package.json scripts
 ```
 
 #### Fail pull requests that add dead code or unused packages (hygiene.in_pr_ci)

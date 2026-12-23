@@ -21,9 +21,9 @@ def parse_ci_gates(repo, ci_files):
         t = read_text(repo, f) or ""
         if f.startswith(".github/"):
             if (
-                re.search(r"(?m)^\s*pull_request\s*:", t)
+                re.search(r"(?m)^[ \t]*pull_request\s*:", t)
                 or re.search(r"(?m)^on\s*:\s*(\[[^\]]*pull_request|pull_request\s*$)", t)
-                or re.search(r"(?m)^\s*-\s*pull_request\s*$", t)
+                or re.search(r"(?m)^[ \t]*-\s*pull_request\s*$", t)
             ):
                 gates["runs_on_pull_request"] = True
             if "pull_request_target" in t:
@@ -50,6 +50,9 @@ GATE_CMD_RE = re.compile(
 )
 
 
+CACHE_CMD_RE = re.compile(r"\bgh (actions-)?cache (delete|list)\b(?:\$\{\{(?:(?!\$\{\{).)*?\}\}|(?!\$\(|[<>]\()[^|&;`\n])*")
+
+
 REPORT_RE = re.compile(
     r"(?i)(comment|issue|report|summary|notify|notification|slack|upload|artifact|annotat|badge|label|publish|"
     r"post[- ]|deploy|release|status[- ]update|coverage[- ]report)"
@@ -71,13 +74,36 @@ def load_package_scripts(repo, files):
     return scripts
 
 
-def makefile_recipes(repo, fset):
-    out = {}
+def _makefile_rules(repo, fset):
     for mf in ("Makefile", "makefile", "GNUmakefile", "justfile", "Justfile"):
         if mf in fset:
             t = read_text(repo, mf) or ""
-            for m in re.finditer(r"(?m)^([A-Za-z0-9_./\-]+)\s*:[^=\n]*(?:\n((?:[ \t]+[^\n]*\n?)*))", t):
-                out[m.group(1)] = m.group(2) or ""
+            for m in re.finditer(r"(?m)^([A-Za-z0-9_./\-]+)\s*:([^=\n]*)(?:\n((?:[ \t]+[^\n]*\n?)*))", t):
+                yield m.groups()
+
+
+def makefile_recipes(repo, fset):
+    out = {}
+    for target, _, body in _makefile_rules(repo, fset):
+        out[target] = body or out.get(target, "")
+    return out
+
+
+def makefile_default(repo, fset):
+    """The target that make runs when none is named: .DEFAULT_GOAL, or the first target."""
+    for mf in ("GNUmakefile", "makefile", "Makefile", "justfile", "Justfile"):
+        if mf in fset:
+            goal = re.search(r"(?m)^\.DEFAULT_GOAL[ \t]*[:?]?=[ \t]*(\S+)", read_text(repo, mf) or "")
+            names = [target for target, _, _ in _makefile_rules(repo, {mf}) if not target.startswith(".")]
+            return goal.group(1) if goal else (names or [""])[0]
+    return ""
+
+
+def makefile_prerequisites(repo, fset):
+    # Make combines the prerequisites of every rule for the same target.
+    out = {}
+    for target, needs, _ in _makefile_rules(repo, fset):
+        out.setdefault(target, []).extend(needs.split("#")[0].split())
     return out
 
 
@@ -108,6 +134,8 @@ def classify_allow_failure(repo, ci_files):
                 "flag": "continue-on-error" if st["continue_on_error"] else "allow_failure",
             }
             run_wo_read = "\n".join(l for l in st["run"].splitlines() if not re.match(r"^\s*read\b", l))
+            # Clearing a cache checks nothing, whatever the cache is called. Anything else on the line still counts.
+            run_wo_read = CACHE_CMD_RE.sub("", run_wo_read)
             if REPORT_RE.search(desc) and not GATE_CMD_RE.search(run_wo_read):
                 entry["reason"] = "reporting step (issues, comments, reports)"
                 info.append(entry)

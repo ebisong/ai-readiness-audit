@@ -1,13 +1,13 @@
-# Rubric (helper 4.0.0)
+# Rubric (helper 4.1.0)
 
 The script `scripts/collect_stats.py` applies this rubric. It is documented here so you can explain scores and fall back to it if the script can't run. Every check has a stable id (in brackets) that keys the fix library.
 
-## Headline questions (yes / partial / no)
+## Headline questions (yes / partial / not tested / no)
 
 | # | Question | Yes | Partial |
 | --- | --- | --- | --- |
-| 1 | Agent harness: does each agent know its job and how to check its work? | Instruction files, role briefs or subagents, and instructions that name check commands or say checks must pass | Instruction files or role files, but not both with check commands |
-| 2 | Can the app be started in a known environment? | 3 or 4 of: container setup, Makefile or setup script, `.env.example`, seed data or setup notes or pinned tool versions | 1 or 2 of those |
+| 1 | Agent harness: does each agent know its job and how to check its work? | Tests exist, plus instruction files, role briefs or subagents, and instructions that name check commands or say checks must pass | Instruction files or role files, but something on the "yes" list is missing |
+| 2 | Can the app be started in a known environment? | Never, because the audit doesn't start the app. "Not tested" when it finds 3 or 4 of: container setup, Makefile or setup script, `.env.example`, seed data or setup notes or pinned tool versions | 1 or 2 of those |
 | 3 | CI: do checks run on every change? | Never from repo files alone, because merge gating is a hosting setting (not measured) | CI configuration exists |
 
 ## Areas (0-3 each; points above 3 are capped)
@@ -18,11 +18,11 @@ The script `scripts/collect_stats.py` applies this rubric. It is documented here
 | Boundary policy recorded in ADRs | guidance | ADRs exist (1) [policy.adrs]; an ADR covers boundaries (1) [policy.boundary_adr]; ports, adapters, injection, direction or capabilities described (1) [policy.boundary_topics] |
 | Deterministic architecture enforcement | enforcement | boundary check exists, found by name or by tracing CI and hooks (1) [arch.check_exists]; runs in pull-request CI (1) [arch.in_ci]; runs in a local or agent gate (1) [arch.in_local_gate]; contract tests (1) [arch.contract_tests]. Schedule-only checks don't count as CI gates |
 | Proof the guard works | enforcement | tests of the checks (2) [proof.tests_of_checks]; planted-violation fixtures (1) [proof.planted_violations] |
-| Tests an agent can run and must pass | enforcement | test files (1) [tests.files]; one test command (1) [tests.command]; CI runs tests, traced through scripts (1) [tests.ci]; test-to-source line ratio at least 0.5 (1) [tests.ratio] |
+| Tests an agent can run and must pass | enforcement | test files, or source files with tests inside them (1) [tests.files]; one test command (1) [tests.command]; a CI command runs tests, traced through scripts (1) [tests.ci]; test-to-source line ratio at least 0.5 (1) [tests.ratio]. With no test files the area scores 0 |
 | Linters, formatters and strict type checks | enforcement | lint config (1) [static.lint]; formatter (1) [static.format]; CI runs lint (1) [static.lint_in_ci]; strict typing (1) [static.strict_types] |
 | Code hygiene guards (new in 4.0.0) | enforcement | a dead-code, unused-dependency, duplication or complexity tool is configured (1) [hygiene.tool]; one runs in a pull-request CI step that fails the build (1) [hygiene.in_pr_ci]; one runs in a git or agent hook (1) [hygiene.in_local_gate]; at least two of the four categories are gated (1) [hygiene.two_categories] |
 | Pre-commit hooks and CI gates | enforcement | CI config (1) [gates.ci]; CI on pull requests (1) [gates.ci_on_pr]; git or agent hooks (1) [gates.hooks]; no gate step allowed to fail (1) [gates.no_soft_fail] |
-| Runnable development environment | environment | container or devcontainer (1) [env.container]; Makefile, task runner or setup script (1) [env.runner]; `.env.example` (1) [env.example]; seed data, setup notes or pinned versions (1) [env.reproducible] |
+| Development environment setup files | environment | container or devcontainer (1) [env.container]; Makefile, task runner or setup script (1) [env.runner]; `.env.example` (1) [env.example]; seed data, setup notes or pinned versions (1) [env.reproducible] |
 | Context reduction | context | median product file at most 150 lines (1) [context.median]; at most 10% over 300 lines (1) [context.soft_budget]; at most 2% over 500 lines (1) [context.hard_budget]; folder depth at most 8 (1) [context.depth] |
 | Specs, docs and ADRs that pin intent | guidance | README of 30+ lines (1) [specs.readme]; ADR or architecture docs (1) [specs.adr]; PR or issue templates (1) [specs.templates]; docs folder or CONTRIBUTING (1) [specs.docs] |
 | Small-change and review discipline | process | median source commit at most 100 lines (1) [review.median_size]; at most 5% of commits over 500 lines (1) [review.large_commits]; at least half linked to a pull request (1) [review.pr_linked]; at most 10% vague messages (1) [review.messages] |
@@ -39,13 +39,17 @@ All 12 areas weigh the same. Code hygiene guards was added as its own area rathe
 ## Overall score
 
 - Overall = round(100 × points ÷ maximum points), excluding areas marked not measured. Maximum is 36 when all 12 areas are measured.
-- Grade: A 85-100, B 70-84, C 55-69, D 40-54, F below 40.
+- Grade: A 85-100, B 70-84, C 55-69, D 40-54, F below 40. With source files but no automated tests, the grade is at most D and the report says why.
 - **Enforcement score:** the same calculation over enforcement areas only (architecture enforcement, proof, tests, static checks, code hygiene guards, gates).
 
 ## Top risks and fix plan
 
-- **Top risks:** the three areas with the lowest score (enforcement first on ties), each with fixed plain-English text about shipping speed and breakage and the first failed check as evidence.
-- **Fix plan:** every failed check, enforcement first, with a ready-to-paste fix from the library in `scripts/aira/fix_library_*.py`, chosen for the repo's main language (JavaScript/TypeScript, Python, Go, or generic). Same failed checks, same plan.
+- **Top risks:** problems measured in this repository first, in this order: no tests; a likely secret key; no CI, or tests CI never runs, or CI that skips pull requests; private-looking settings files; checks allowed to fail; a test-to-source ratio under 0.5; a file over 500 lines that changed at least 5 times and in at least 2% of the commits read; at least 15% of commits over 500 lines. Any places left go to the areas with the lowest score (enforcement first on ties). Each area gets one place at most. See `docs/adr/0003-say-what-was-not-checked.md` in the repository.
+- **Fix plan:** every failed check, starting with the top risks and then enforcement, with a ready-to-paste fix from the library in `scripts/aira/fix_library_*.py`, chosen for the repo's main language (JavaScript/TypeScript, Python, Go, or generic). Same failed checks, same plan.
+
+## Possible committed secrets
+
+Listed in both reports by path and line, never by value, and not scored. "Likely" means a known key format or a private-looking file in product code. Matches in docs, samples and tests, loose matches, placeholders, local database passwords, secret files that hold only templates, and settings meant for the browser are "worth a look". A clean scan is not proof there are no secrets.
 
 ## Generated files
 
